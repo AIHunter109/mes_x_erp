@@ -28,3 +28,13 @@ services:
     env_file:
       - path: .env
         required: false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - appsmith-erpnext-network
+
+networks:
+  appsmith-erpnext-network:
+    external: true
+    name: appsmith-erpnext-network
