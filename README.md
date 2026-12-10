@@ -1,5 +1,8 @@
 # MES in a box
 
+> **On the demo PC (live ERPNext, simulator, web MES on 8010, Lowdefy copilot):** one command,
+> `powershell -ExecutionPolicy Bypass -File .\setup-all.ps1`. Step by step and links: [docs/SETUP-ALL.md](docs/SETUP-ALL.md).
+
 A shop-floor MES for **ERPNext v16**: work orders, production planning, schedule board, capacity,
 workstation queues, shopfloor scanning, machine issues and a plant dashboard. It runs in AppSmith and
 connects to any ERPNext v16 site with an API key.
@@ -297,7 +300,7 @@ After changing `.env`, run the start script again.
 | `AppSmith already has an admin` | `.env` has a different login from the one created on the first start. Put the original back, or run `docker compose down -v` to start fresh. |
 | Shopfloor says "not an active ERPNext user" or "no shopfloor role" | Sign in to the MES with an email that is an ERPNext user with a Manufacturing or Maintenance role. |
 | "Host not allowed." in the app | Run `docker compose exec appsmith grep host.docker.internal /etc/hosts`. It must show one IPv4 line. If not, fix `HOST_GATEWAY_IP` in `.env`. |
-| Every page says `Failed to get method for command mes_... with 'mes_...'`, or "The MES is not installed on this ERPNext site" | The MES Server Scripts are not on the ERPNext site the app calls. This happens when `appsmith/app/MES_TEST.json` is imported into AppSmith by hand. Run the start script instead: it installs the scripts, checks that every one is registered, and imports the app. If you set up AppSmith yourself, delete the hand-imported app first. If the ERPNext site was reset or replaced, run the start script again. |
+| Every page says `Failed to get method for command mes_... with 'mes_...'`, or "The MES is not installed on this ERPNext site" | The MES Server Scripts are not on the ERPNext site the app calls. This happens when `legacy/appsmith/app/MES_TEST.json` is imported into AppSmith by hand. Run the start script instead: it installs the scripts, checks that every one is registered, and imports the app. If you set up AppSmith yourself, delete the hand-imported app first. If the ERPNext site was reset or replaced, run the start script again. |
 | Only the OEE card says `mes_oee_dashboard` is missing | Expected without the optional `mes_oee` app. See the OEE note under "Use the MES". |
 | Page looks blank for a moment | The first load after a start takes a few seconds. Refresh once. |
 
@@ -315,7 +318,7 @@ docker compose logs setup
 |---|---|
 | Start scripts | `start.ps1`, `start.sh` |
 | Containers | `docker-compose.yml`: AppSmith `appsmith-ce:v2.7.2`, pinned by digest, plus the setup job |
-| The MES app (9 pages) | `appsmith/app/MES_TEST.json` |
+| The archived MES app export (9 pages) | `legacy/appsmith/app/MES_TEST.json` |
 | ERPNext server scripts (23 `mes_*` APIs) | `box/erpnext/server_scripts/`, with their origin in `box/erpnext/SOURCE.md` |
 | MES DocTypes, custom fields and roles | `box/setup/mes_schema.py` |
 | Setup program | `box/setup/mesbox.py` (Python standard library only) |

@@ -8,7 +8,7 @@
 #
 # Nothing here needs an image that only exists on one computer: AppSmith is the public image pinned by
 # digest, and the setup job is built from this repository. The MES app itself comes from
-# appsmith/app/MES_TEST.json and its ERPNext server scripts from box/erpnext/server_scripts/.
+# legacy/appsmith/app/MES_TEST.json and its ERPNext server scripts from box/erpnext/server_scripts/.
 name: mesbox
 
 services:

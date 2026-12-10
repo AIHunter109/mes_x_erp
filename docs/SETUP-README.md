@@ -210,7 +210,7 @@ OEE uses data you enter in ERPNext. Without it the numbers are empty.
 |---|---|
 | `Server Scripts are switched off` (MES in a box) | Run `bench set-config -g server_script_enabled 1` on the ERPNext server, restart it, then run the start script again. |
 | `may not write Server Scripts` | Give the API key's user the **Script Manager** and **System Manager** roles, or use the Administrator's key. |
-| Every MES page says `Failed to get method for command mes_...` | The `mes_*` Server Scripts are missing on the ERPNext site. Run the start script again. Do **not** import `appsmith/app/MES_TEST.json` by hand; that leaves ERPNext without the scripts. |
+| Every MES page says `Failed to get method for command mes_...` | The `mes_*` Server Scripts are missing on the ERPNext site. Run the start script again. Do **not** import `legacy/appsmith/app/MES_TEST.json` by hand; that leaves ERPNext without the scripts. |
 | `Several Plant Floors found` | Copy the name it lists into `.env` as `MES_PLANT_FLOOR`, then run the start script again. |
 | Dashboard boards are empty | Set the **Plant Floor** on each Workstation in ERPNext. |
 | The OEE card says "OEE engine not reachable" or `mes_oee_dashboard` is missing | `mes_oee` is not installed on the ERPNext site, or the Server Scripts were not created. Redo B3 to B6. |

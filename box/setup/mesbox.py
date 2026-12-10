@@ -4,6 +4,8 @@
     python mesbox.py setup   check the site, install the MES server side, import and wire the AppSmith app
     python mesbox.py check   read-only: what the site has and what is missing (no writes anywhere)
     python mesbox.py accounts  only make the ERPNext and MES logins agree (admin + sample users)
+    python mesbox.py web     the web MES only (pages served by ERPNext at /mes/<page>, no AppSmith): install the MES
+                             server side and the ERPNext logins; needs the mes_web app on the bench (docs/MES-WEB.md)
 
 Configuration comes from environment variables (see .env.example at the repository root). Runs inside the
 `setup` service of docker-compose.yml, but needs only the Python standard library, so it also runs on a host.
@@ -14,7 +16,7 @@ ERPNext side (over the REST API, idempotent):
   Needs a key whose user is Administrator or a System Manager (plus Script Manager where that role exists).
   With a lower key it only connects, and only if the MES was already installed on that site.
 AppSmith side:
-  first-run admin account, import of the exact app export in appsmith/app/, datasource URL and key,
+  first-run admin account, import of the exact archived app export in legacy/appsmith/app/, datasource URL and key,
   ERPNext links in the pages, publish.
 """
 import hashlib
@@ -43,7 +45,8 @@ def first_existing(*paths):
     return paths[-1]
 
 
-APP_JSON = first_existing(pathlib.Path("/mes/app/MES_TEST.json"), HERE.parent.parent / "appsmith" / "app" / "MES_TEST.json")
+APP_JSON = first_existing(pathlib.Path("/mes/app/MES_TEST.json"),
+                          HERE.parent.parent / "legacy" / "appsmith" / "app" / "MES_TEST.json")
 SCRIPTS_DIR = first_existing(pathlib.Path("/mes/erpnext/server_scripts"), HERE.parent / "erpnext" / "server_scripts")
 STATE_FILE = pathlib.Path(os.environ.get("MESBOX_STATE_DIR", "/state" if pathlib.Path("/state").is_dir() else str(HERE / ".state"))) / "mesbox.json"
 IN_CONTAINER = pathlib.Path("/.dockerenv").exists()
@@ -459,8 +462,9 @@ def ensure_api_user(erp, s, state):
         else:
             log(f"ok    user {email}")
     saved = state.get("api_user") or {}
-    if saved.get("erp") == s["erp_internal"] and saved.get("email") == email \
-            and key_works(s, saved.get("key", ""), saved.get("secret", "")) == email:
+    # Reuse a saved key whenever it still works on this ERPNext (the web install reaches it at another address than
+    # the AppSmith setup container does). A new key would rotate the secret and break the other installer's copy.
+    if saved.get("email") == email and key_works(s, saved.get("key", ""), saved.get("secret", "")) == email:
         log("ok    reusing its API key")
         return saved["key"], saved["secret"]
     res = erp.method("frappe.core.doctype.user.user.generate_keys", user=email) or {}
@@ -474,21 +478,22 @@ def ensure_api_user(erp, s, state):
     return key, secret
 
 
-def render_prelude(site, api_users):
+def render_prelude(site, api_users, script=None):
     text = (SCRIPTS_DIR / "_prelude.py").read_text(encoding="utf-8")
     if PRELUDE_MARKER not in text:
         raise Blocked("_prelude.py has no @@SITE@@ marker")
     values = dict(site, API_USERS=api_users)
+    if script:
+        values["SCRIPT"] = script            # the prelude's role gate differs for the shopfloor scripts
     lines = [f'    "{k}": {v!r},' for k, v in values.items()]
     return text.replace(PRELUDE_MARKER, "\n".join(lines))
 
 
 def ensure_server_scripts(erp, site, api_users):
-    prelude = render_prelude(site, api_users)
     counts = {"added": 0, "updated": 0, "unchanged": 0}
     for path in sorted(SCRIPTS_DIR.glob("mes_*.py")):
         name = path.stem
-        body = prelude + "\n" + path.read_text(encoding="utf-8")
+        body = render_prelude(site, api_users, name) + "\n" + path.read_text(encoding="utf-8")
         doc = erp.doc("Server Script", name)
         try:
             if not doc:
@@ -696,6 +701,16 @@ def erp_password_ok(s, email, password):
         raise
 
 
+def is_common_password_rejection(error):
+    return error.status == 417 and "commonly used password" in frappe_error(error.body).lower()
+
+
+def warn_password_rejected(email):
+    log(f"WARN  ERPNext rejected the requested password for {email}: it is similar to a commonly used password. "
+        "The MES setup will continue, but the ERPNext password may not match; change the password or ERPNext "
+        "password policy to sync it.")
+
+
 def ensure_erp_account(erp, s, email, first, last, roles, password):
     """The ERPNext side of a person: enabled System User with at least these roles and this password."""
     for r in roles:
@@ -703,24 +718,40 @@ def ensure_erp_account(erp, s, email, first, last, roles, password):
             raise Blocked(f"ERPNext has no role {r!r} (needed by {email}).")
     u = erp.doc("User", email)
     if not u:
-        erp.insert({"doctype": "User", "email": email, "first_name": first, "last_name": last,
-                    "user_type": "System User", "send_welcome_email": 0, "enabled": 1,
-                    "roles": [{"role": r} for r in roles], "new_password": password})
+        doc = {"doctype": "User", "email": email, "first_name": first, "last_name": last,
+               "user_type": "System User", "send_welcome_email": 0, "enabled": 1,
+               "roles": [{"role": r} for r in roles], "new_password": password}
+        try:
+            erp.insert(doc)
+        except HttpError as e:
+            if not is_common_password_rejection(e):
+                raise
+            warn_password_rejected(email)
+            del doc["new_password"]
+            erp.insert(doc)
         log(f"added ERPNext user {email} ({len(roles)} roles)")
         return
     have = {r["role"] for r in u.get("roles", [])}
     need = [r for r in roles if r not in have]
-    changes = {}
-    if need or not u.get("enabled") or u.get("user_type") != "System User":
-        changes.update({"roles": u.get("roles", []) + [{"role": r} for r in need], "enabled": 1,
-                        "user_type": "System User"})
+    metadata_changed = bool(need or not u.get("enabled") or u.get("user_type") != "System User")
+    if metadata_changed:
+        erp.update("User", email, {"roles": u.get("roles", []) + [{"role": r} for r in need], "enabled": 1,
+                                   "user_type": "System User"})
+    password_changed = False
+    password_rejected = False
     if not erp_password_ok(s, email, password):
-        changes["new_password"] = password
-    if changes:
-        erp.update("User", email, changes)
-        what = ([f"{len(need)} roles"] if need else []) + (["password"] if "new_password" in changes else [])
+        try:
+            erp.update("User", email, {"new_password": password})
+            password_changed = True
+        except HttpError as e:
+            if not is_common_password_rejection(e):
+                raise
+            warn_password_rejected(email)
+            password_rejected = True
+    if metadata_changed or password_changed:
+        what = ([f"{len(need)} roles"] if need else []) + (["password"] if password_changed else [])
         log(f"upd   ERPNext user {email}: {', '.join(what) or 'enabled'}")
-    else:
+    elif not password_rejected:
         log(f"ok    ERPNext user {email}")
 
 
@@ -740,8 +771,9 @@ def ensure_appsmith_account(s, email, password, name):
     return True
 
 
-def ensure_accounts(erp, s, admin_appsmith=None, ws_id=None):
-    """Make ERPNext and the MES agree on the admin and the sample users (idempotent)."""
+def ensure_accounts(erp, s, admin_appsmith=None, ws_id=None, appsmith=True):
+    """Make ERPNext and the MES agree on the admin and the sample users (idempotent). appsmith=False: the web MES,
+    which signs in with ERPNext itself, so only the ERPNext side is made."""
     step("Accounts: one login for ERPNext and the MES")
     email, password = s["admin_email"], s["admin_password"]
     if not email or not password:
@@ -749,7 +781,7 @@ def ensure_accounts(erp, s, admin_appsmith=None, ws_id=None):
     if len(password) < 8:
         raise Blocked("MES_ADMIN_PASSWORD must be at least 8 characters.")
     a = admin_appsmith
-    if a is None:
+    if a is None and appsmith:
         a = AppSmith(s["appsmith_url"], s["appsmith_public"])
         a.wait_ready()
         a.sign_in(email, password, s["admin_name"])       # proves the MES admin password before ERPNext changes
@@ -762,6 +794,10 @@ def ensure_accounts(erp, s, admin_appsmith=None, ws_id=None):
         return
     if len(sample_pw) < 8:
         raise Blocked("MES_SAMPLE_PASSWORD must be at least 8 characters.")
+    if not appsmith:
+        for m_email, m_first, m_last, roles in SAMPLE_USERS:
+            ensure_erp_account(erp, s, m_email, m_first, m_last, roles, sample_pw)
+        return
     if ws_id is None:
         ws_id = ((a.call("GET", "/api/v1/workspaces/home") or [{}])[0]).get("id")
     groups = a.call("GET", f"/api/v1/workspaces/{ws_id}/permissionGroups") or []
@@ -929,7 +965,9 @@ def run(check_only=False):
             api_users = [s["api_user_email"]]
         else:
             key, secret = s["key"], s["secret"]
-            api_users = [] if who["user"] == "Administrator" else [who["user"]]
+            # The key's user is a trusted integration: its calls may name the operator. Administrator too, since the
+            # web MES binds every other (signed-in) caller to itself (_prelude.mes_operator).
+            api_users = [who["user"]]
             log(f"info  AppSmith will call ERPNext as {who['user']} (MES_API_USER=same)")
         ensure_server_scripts(erp, site, api_users)
         check_operator(erp, s["admin_email"])
@@ -962,26 +1000,77 @@ def run(check_only=False):
     return 0
 
 
-def run_accounts():
+def run_accounts(appsmith=True):
     s = load_settings()
     erp, who = connect(s)
     if not who["admin"]:
         raise Blocked("Syncing accounts needs a System Manager's API key in ERPNEXT_API_KEY.")
-    ensure_accounts(erp, s)
+    ensure_accounts(erp, s, appsmith=appsmith)
     check_operator(erp, s["admin_email"])
     log("")
     log("ACCOUNTS OK.")
     return 0
 
 
+def run_web():
+    """The web MES (mes_web app, pages at <ERPNext>/mes/<page>): the ERPNext half of `setup`, without AppSmith.
+    The dedicated MES API user and its key are kept (setup state file), for tools and an AppSmith MES on the same site;
+    the web pages never use them: they call ERPNext with the signed-in person's session."""
+    s = load_settings()
+    erp, who = connect(s)
+    if not who["admin"]:
+        raise Blocked("The web MES install needs a System Manager's API key in ERPNEXT_API_KEY.")
+    site = discover_site(erp, who)
+    step("ERPNext prerequisites")
+    check_scripts_enabled(erp)
+    step("Installing the MES on ERPNext (web MES)")
+    ensure_custom_fields(erp)
+    for spec in mes_schema.CHILD_DOCTYPES + mes_schema.DOCTYPES:
+        ensure_doctype(erp, spec)
+    ensure_read_roles(erp)
+    if s["api_user_mode"] == "dedicated":
+        # Kept for integrations and test tools (the sim's simsession.py) and for an AppSmith MES on the same site.
+        # Its key stays in the setup state file; the web pages never see it.
+        ensure_api_user(erp, s, load_state())
+        api_users = [s["api_user_email"]]
+    else:
+        api_users = [who["user"]]
+    ensure_server_scripts(erp, site, api_users)
+    ensure_accounts(erp, s, appsmith=False)
+    check_operator(erp, s["admin_email"])
+    step("Web MES pages")
+    try:
+        hdr = {"X-Frappe-Site-Name": s["site_name"]} if s["site_name"] else {}
+        status, _h, _t = http("GET", s["erp_internal"] + "/mes/plant-dashboard", hdr, None,
+                              urllib.request.build_opener(NoRedirect), timeout=30)
+    except HttpError as e:
+        status = e.status
+    if status in (301, 302, 303):
+        log("ok    /mes/ answers (sends a signed-out visitor to the ERPNext login)")
+    else:
+        log(f"WARN  {s['erp_url']}/mes/plant-dashboard answered HTTP {status}: install the mes_web app on the bench "
+            "(bench --site <site> install-app mes_web)")
+    log("")
+    log("=" * 72)
+    log("Web MES is ready.")
+    log(f"  Open:     {s['erp_url']}/mes/   (sign in with your ERPNext login)")
+    log(f"  Admin:    {s['admin_email']} (MES_ADMIN_PASSWORD)")
+    if env("MES_SAMPLE_PASSWORD"):
+        log("  Samples:  " + ", ".join(u[0] for u in SAMPLE_USERS) + " (MES_SAMPLE_PASSWORD)")
+    log("=" * 72)
+    return 0
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "setup"
-    if cmd not in ("setup", "check", "accounts"):
+    if cmd not in ("setup", "check", "accounts", "web", "web-accounts"):
         log(__doc__)
         return 2
     try:
-        if cmd == "accounts":
-            return run_accounts()
+        if cmd == "web":
+            return run_web()
+        if cmd in ("accounts", "web-accounts"):
+            return run_accounts(appsmith=cmd == "accounts")
         return run(check_only=cmd == "check")
     except Blocked as e:
         log("")

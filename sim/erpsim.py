@@ -103,12 +103,13 @@ MES_SRC = LIVE_FOLDER / "erpnext-copilot" / "mes"
 # installed on the SIM site only; each refuses to install on a site that is not the simulation site.
 SIM_APPS_DIR = SIM_DIR / "apps"
 SIM_APPS = ["erpsim_session",          # Phase 3: simulation session manager
-            "mes_oee"]                 # Phase 11: the MES OEE app, installed on the sim site (owner decision 2026-12-03)
-# bil_ai (BIL AI) is developed on branch bil-chatbot and is not part of V2 or its bundles (owner decision 2026-12-09).
+            "mes_oee",                 # Phase 11: the MES OEE app, installed on the sim site (owner decision 2026-12-03)
+            "mes_web"]                 # MES pages served by the sim ERPNext at /mes/<page>
 # Where each sim app's source lives. Phase 11 reverses Phase 9's import-only mes_oee: repos/mes_oee is copied unchanged
 # into the sim-apps layer and installed on sim.localhost like any Frappe app (doctypes, mes_oee_* Server Scripts), so
 # the MES on the sim computes OEE from the sim's ERPNext documents. erpsim_session imports it from there.
-SIM_APP_SOURCES = {"erpsim_session": SIM_APPS_DIR / "erpsim_session", "mes_oee": REPO / "repos" / "mes_oee"}
+SIM_APP_SOURCES = {"erpsim_session": SIM_APPS_DIR / "erpsim_session", "mes_oee": REPO / "repos" / "mes_oee",
+                   "mes_web": REPO / "repos" / "mes_web"}
 # Libraries importable on the sim bench but not installed as apps. Empty since Phase 11 (mes_oee must not load twice).
 SIM_LIBS: dict[str, Path] = {}
 
@@ -514,7 +515,185 @@ def cmd_mes_status(args) -> None:
 
 def cmd_mes_down(args) -> None:
     guard_mes_config()
+    running = mes_compose("ps", "-q", "--status", "running").stdout.decode().split()
+    if not running:
+        log("sim MES (AppSmith, 8082) is not running; nothing to stop (volumes kept)")
+        return
     mes_compose("stop", capture=False)          # keeps the volumes; `docker compose down -v` is never run here
+    log(f"stopped the sim MES (AppSmith, 8082): {len(running)} container(s); volumes kept, `mes-up` starts it again")
+
+
+# --------------------------------------------------------------------------------------------------
+# The web MES on the simulator (2026-12-09): the same MES pages served by the sim ERPNext itself at
+# http://localhost:8010/mes/<page> (app repos/mes_web), so AppSmith (2-3 GB) does not have to run. docs/MES-WEB.md
+# --------------------------------------------------------------------------------------------------
+MES_WEB_URL = f"{SIM_URL}/mes"
+MES_HOST_STATE = MES_HOME / "host-state"        # mesbox state for installs run on the host (holds the API user key)
+MES_WEB_PAGES = REPO / "repos" / "mes_web" / "mes_web" / "pages" / "pages.json"
+# Text only the session-bound prelude has (box/erpnext/server_scripts/_prelude.py, mes_operator).
+MES_WEB_PRELUDE_MARK = "is not the signed-in user"
+
+
+def mes_mode() -> str:
+    """Which MES the sim tests drive: ERPSIM_MES=web|appsmith, else AppSmith when it answers on 8082, else web."""
+    want = os.environ.get("ERPSIM_MES", "").lower()
+    if want in ("web", "appsmith"):
+        return want
+    try:
+        urllib.request.urlopen(f"{MES_URL}/api/v1/health", timeout=5)
+        return "appsmith"
+    except Exception:
+        return "web"
+
+
+def mes_state() -> dict:
+    """The sim MES setup state (holds the dedicated MES API user's key): the AppSmith setup volume when it has one,
+    else the host-run web install's file. Kept outside git; never served to a browser."""
+    r = subprocess.run(["docker", "run", "--rm", "-v", f"{MES_VOLUME_PREFIX}setup_state:/state:ro", HELPER_IMAGE, "cat",
+                        "/state/mesbox.json"], capture_output=True)
+    if r.returncode == 0 and r.stdout.strip():
+        return json.loads(r.stdout)
+    f = MES_HOST_STATE / "mesbox.json"
+    if f.exists():
+        return json.loads(f.read_text(encoding="utf-8"))
+    raise SystemExit("no sim MES setup state: run `python sim/erpsim.py mes-web-setup` (or mes-setup)")
+
+
+def run_mesbox_host(command: str, env: dict) -> subprocess.CompletedProcess:
+    """box/setup/mesbox.py on the host against the SIM (settings from the sim MES env file, already guarded)."""
+    guard_mes_env(env)
+    MES_HOST_STATE.mkdir(parents=True, exist_ok=True)
+    return subprocess.run([sys.executable, str(REPO / "box" / "setup" / "mesbox.py"), command],
+                          env={**os.environ, **env, "MESBOX_STATE_DIR": str(MES_HOST_STATE)},
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def cmd_mes_web_setup(args) -> None:
+    """Install the web MES on the sim: the mes_web app on sim.localhost (needs `build` + `up` first), then the MES
+    server side and the sim logins (mesbox.py web: server scripts with the session-bound prelude, sample users), then
+    verify. AppSmith does not need to run. Writes only to the sim."""
+    guard_all(need_running=True)
+    env = load_env(MES_ENV)
+    guard_mes_env(env)
+    rc = subprocess.run([sys.executable, str(REPO / "legacy" / "appsmith" / "tools" / "extract_pages.py"),
+                        "--check"]).returncode
+    if rc:
+        raise SystemExit("the web MES pages are older than legacy/appsmith/app/MES_TEST.json: run "
+                         "python legacy/appsmith/tools/extract_pages.py, then build + up")
+    install_sim_apps()
+    # Seed the host state from the AppSmith setup volume, so the dedicated API user's key is reused (a new key would
+    # rotate its secret and break the AppSmith MES, which stays as the fallback).
+    if not (MES_HOST_STATE / "mesbox.json").exists():
+        r = subprocess.run(["docker", "run", "--rm", "-v", f"{MES_VOLUME_PREFIX}setup_state:/state:ro", HELPER_IMAGE,
+                            "cat", "/state/mesbox.json"], capture_output=True)
+        if r.returncode == 0 and r.stdout.strip():
+            MES_HOST_STATE.mkdir(parents=True, exist_ok=True)
+            (MES_HOST_STATE / "mesbox.json").write_bytes(r.stdout)
+            log("reusing the AppSmith setup state (MES API user key) for the web install")
+    r = run_mesbox_host("web", env)
+    print(r.stdout[-6000:] + r.stderr[-2000:])
+    if r.returncode:
+        raise SystemExit(f"mesbox web failed (rc {r.returncode})")
+    bench_cmd(f"bench --site {SITE} clear-cache")
+    cmd_mes_web_verify(args)
+
+
+def cmd_mes_web_verify(args) -> dict:
+    """Read-only check of the web MES on the sim. Signed out, /mes/<page> sends to the ERPNext login; signed in as the
+    sim MES admin every page answers 200 and holds no API key, secret or token; a call with the session + CSRF token
+    acts for the signed-in user and one naming another operator is refused; the installed prelude is the
+    session-bound one. Then (unless --no-browser) every page in Chromium
+    (legacy/appsmith/tools/check_web_live.js)."""
+    from http import cookiejar
+    env = load_env(MES_ENV)
+    guard_mes_env(env)
+    pages = json.loads(MES_WEB_PAGES.read_text(encoding="utf-8"))["pages"]
+    out: dict = {"url": MES_WEB_URL + "/", "pages": {}}
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+
+    try:
+        urllib.request.build_opener(NoRedirect).open(f"{MES_WEB_URL}/plant-dashboard", timeout=30)
+        out["signed_out"] = "answered without a login"
+    except urllib.error.HTTPError as e:
+        out["signed_out"] = f"{e.code} -> {e.headers.get('Location', '')}"
+    jar = cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    op.open(urllib.request.Request(f"{SIM_URL}/api/method/login", method="POST",
+                                   data=json.dumps({"usr": env["MES_ADMIN_EMAIL"], "pwd": env["MES_ADMIN_PASSWORD"]}).encode(),
+                                   headers={"Content-Type": "application/json"}), timeout=60)
+    secrets_ = [v for k, v in env.items() if k in ("ERPNEXT_API_KEY", "ERPNEXT_API_SECRET", "MES_ADMIN_PASSWORD") and v]
+    try:
+        st = mes_state().get("api_user") or {}
+        secrets_ += [v for v in (st.get("key"), st.get("secret")) if v]
+    except SystemExit:
+        pass
+    csrf = ""
+    for p in pages:
+        with op.open(f"{MES_WEB_URL}/{p['slug']}", timeout=60) as resp:
+            body = resp.read().decode("utf-8", "replace")
+            leaks = [f"secret #{i}" for i, v in enumerate(secrets_) if v in body]
+            leaks += [w for w in ("Authorization", "api_secret", "ERPNEXT_API") if w in body]
+            out["pages"][p["slug"]] = {"http": resp.status, "bytes": len(body), "leaks": leaks,
+                                       "names_8000": "localhost:8000" in body}
+            m = re.search(r'"csrf": "([0-9a-f]+)"', body)
+            csrf = m.group(1) if m else csrf
+
+    def mes_call(body: dict):
+        req = urllib.request.Request(f"{SIM_URL}/api/method/mes_sf_dashboard", method="POST", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "X-Frappe-CSRF-Token": csrf})
+        try:
+            with op.open(req, timeout=120) as r:
+                return 200, json.loads(r.read())["message"]
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}").get("exc_type")
+
+    code, msg = mes_call({"operator": env["MES_ADMIN_EMAIL"]})
+    out["call_as_self"] = {"http": code, "operator": (msg or {}).get("operator", {}).get("user") if code == 200 else msg}
+    code2, msg2 = mes_call({"operator": "mes.operator@example.com"})
+    out["call_as_someone_else"] = {"http": code2, "refused": code2 == 403, "exc": msg2 if code2 != 200 else None}
+    script = sim_sql("SELECT script FROM `tabServer Script` WHERE name='mes_sf_dashboard';")
+    out["prelude_session_bound"] = MES_WEB_PRELUDE_MARK in script
+    try:
+        urllib.request.urlopen(f"{MES_URL}/api/v1/health", timeout=5)
+        out["appsmith_8082"] = "running (optional fallback)"
+    except Exception:
+        out["appsmith_8082"] = "not running (not needed)"
+    ok = (out["signed_out"].startswith(("301", "302")) and "/login" in out["signed_out"]
+          and all(v["http"] == 200 and not v["leaks"] and not v["names_8000"] for v in out["pages"].values())
+          and out["call_as_self"]["operator"] == env["MES_ADMIN_EMAIL"] and out["call_as_someone_else"]["refused"]
+          and out["prelude_session_bound"])
+    if ok and not getattr(args, "no_browser", False) and shutil.which("node"):
+        shots = EVIDENCE_DIR / "mes-web-shots"
+        r = subprocess.run(["node", str(REPO / "legacy" / "appsmith" / "tools" / "check_web_live.js"), SIM_URL, env["MES_ADMIN_EMAIL"],
+                            env["MES_ADMIN_PASSWORD"], str(shots), "--expect-oee"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+        enc = sys.stdout.encoding or "utf-8"
+        print(r.stdout[-5000:].encode(enc, "replace").decode(enc) + r.stderr[-1500:])
+        out["browser"] = {"rc": r.returncode, "shots": str(shots)}
+        ok = ok and r.returncode == 0
+    out["mes_api_user"] = env.get("MES_API_USER_EMAIL")
+    out["ok"] = ok
+    print(json.dumps(out, indent=2))
+    if not ok:
+        raise SystemExit("web MES verify FAILED")
+    return out
+
+
+def mes_verify_current(args) -> dict:
+    """The MES check the sim tests use: AppSmith (mes-verify) when it runs, else the web MES (mes-web-verify)."""
+    if mes_mode() == "appsmith":
+        return cmd_mes_verify(args)
+    out = cmd_mes_web_verify(argparse.Namespace(no_browser=True))
+    st = mes_state().get("api_user") or {}
+    req = urllib.request.Request(f"{SIM_URL}/api/method/frappe.auth.get_logged_user",
+                                 headers={"Authorization": f"token {st.get('key')}:{st.get('secret')}"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        out["mes_api_user"] = json.loads(resp.read())["message"]
+    out.update({"datasource_urls": [SIM_URL], "export_mentions_8000": 0, "mode": "web"})
+    return out
 
 
 # --------------------------------------------------------------------------------------------------
@@ -1102,7 +1281,100 @@ def cmd_reset(args) -> None:
             print("  " + d)
         raise SystemExit(2)
     ensure_sim_employees()          # after the baseline check, so the check still matches the saved baseline
+    ensure_install_key()            # before the accounts: they are made with this key
     ensure_sim_accounts()
+    ensure_sim_api_role()
+    ensure_web_mes_after_reset()
+
+
+# The sim API user (simsession.py, the console's host tools) needs this role: erpsim_session.session.authorize() refuses
+# without it. The session app grants it once at install; a baseline saved without it would refuse every simsession call.
+SIM_API_ROLE_SCRIPT = f'''
+import frappe
+frappe.init(site="{SITE}"); frappe.connect()
+from erpsim_session.guard import assert_simulation_site
+assert_simulation_site()
+frappe.set_user("Administrator")
+user = "{SIM_API_USER}"
+if frappe.db.exists("User", user) and "Simulation Manager" not in frappe.get_roles(user):
+    frappe.get_doc("User", user).add_roles("Simulation Manager")
+    frappe.db.commit()
+    print("sim api role: granted Simulation Manager to " + user)
+else:
+    print("sim api role: ok")
+'''
+
+
+def ensure_sim_api_role() -> None:
+    """Give the sim API user the Simulation Manager role back when the restored baseline lacks it. Idempotent."""
+    r = subprocess.run(["docker", "exec", "-i", "-u", "frappe", SIM_BENCH_CONTAINER, "sh", "-c",
+                        f"cd {BENCH}/sites && ../env/bin/python -"],
+                       input=SIM_API_ROLE_SCRIPT.encode(), capture_output=True)
+    out = (r.stdout.decode(errors="replace") + r.stderr.decode(errors="replace")).strip().splitlines()
+    msg = [line for line in out if "sim api role:" in line]
+    log(msg[-1] if not r.returncode and msg else "WARNING: could not check the sim API user's role: " + " | ".join(out[-3:]))
+
+
+def cmd_ensure_sim(args) -> None:
+    """`ensure-sim`: the post-reset checks on their own (setup-all.ps1 runs it on every start)."""
+    guard_all(need_running=True)
+    ensure_install_key()
+    ensure_sim_api_role()
+    ensure_web_mes_after_reset()
+
+
+def ensure_install_key() -> None:
+    """The sim MES settings file holds an install key for the sim Administrator (mes-init). A baseline saved before
+    that key existed, or after it was rotated, rejects it (HTTP 401), and then the MES logins and server scripts cannot
+    be installed. Test it; when ERPNext refuses it, generate a fresh key and write it into the settings file."""
+    if not MES_ENV.exists():
+        return
+    env = load_env(MES_ENV)
+    guard_mes_env(env)
+    req = urllib.request.Request(f"{SIM_URL}/api/method/frappe.auth.get_logged_user",
+                                 headers={"Authorization": f"token {env.get('ERPNEXT_API_KEY')}:{env.get('ERPNEXT_API_SECRET')}"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            if json.loads(resp.read()).get("message") == "Administrator":
+                log("sim install key: ok")
+                return
+    except urllib.error.HTTPError as e:
+        if e.code not in (401, 403):
+            log(f"WARNING: could not test the sim install key (HTTP {e.code})")
+            return
+    r = bench_cmd(f"bench --site {SITE} execute erpsim_session.mes_oee_setup.admin_api_key")
+    keys = json.loads(r.stdout.decode().strip().splitlines()[-1])
+    if not (keys.get("api_key") and keys.get("api_secret")):
+        log("WARNING: could not generate a new sim install key")
+        return
+    lines = MES_ENV.read_text(encoding="utf-8").splitlines()
+    out = []
+    for line in lines:
+        if line.startswith("ERPNEXT_API_KEY="):
+            line = f"ERPNEXT_API_KEY={keys['api_key']}"
+        elif line.startswith("ERPNEXT_API_SECRET="):
+            line = f"ERPNEXT_API_SECRET={keys['api_secret']}"
+        out.append(line)
+    MES_ENV.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+    log(f"sim install key: ERPNext refused the old one; wrote a new key for the sim Administrator to {MES_ENV}")
+
+
+def ensure_web_mes_after_reset() -> None:
+    """A reset restores the baseline; a baseline saved before the web MES existed has no mes_web on the site, so
+    /mes/<page> answers 404. When the image carries mes_web, install it again (mes-web-setup) so the pages never
+    disappear after a reset. `snapshot` afterwards keeps it in the baseline and makes this a no-op."""
+    if "mes_web" in bench_cmd(f"bench --site {SITE} list-apps", check=False).stdout.decode(errors="replace"):
+        return
+    probe = docker_exec(SIM_BENCH_CONTAINER, f"test -f {BENCH}/apps/mes_web/mes_web/hooks.py && echo yes || echo no",
+                        user="frappe").stdout.decode().strip()
+    if probe != "yes" or not MES_ENV.exists():
+        log("note: the baseline has no web MES (mes_web) and this image cannot add it; run `build`, `up`, `mes-web-setup`")
+        return
+    log("the restored baseline has no web MES: installing it again (mes-web-setup); `snapshot` keeps it in the baseline")
+    try:
+        cmd_mes_web_setup(argparse.Namespace(no_browser=True))
+    except SystemExit as e:
+        log(f"WARNING: reinstalling the web MES after the reset failed ({e}); run `python sim/erpsim.py mes-web-setup`")
 
 
 # The sim's shop-floor staff: Voltra needs 20 active employees so concurrent operations can book one each.
@@ -1157,14 +1429,14 @@ def ensure_sim_accounts() -> None:
         return
     env = load_env(MES_ENV)
     guard_mes_env(env)
+    command = "accounts"
     try:
         urllib.request.urlopen(f"{MES_URL}/api/v1/health", timeout=10)
     except Exception:
-        log("sim MES is not running; accounts not synced (run: python sim/erpsim.py mes-accounts)")
-        return
-    r = subprocess.run([sys.executable, str(REPO / "box" / "setup" / "mesbox.py"), "accounts"],
-                       env={**os.environ, **env, "MESBOX_STATE_DIR": str(MES_HOME / "host-state")},
-                       capture_output=True, text=True)
+        # AppSmith is not running: the web MES signs in with ERPNext itself, so make the ERPNext side only.
+        command = "web-accounts"
+        log("sim MES AppSmith is not running; syncing the ERPNext logins only (web MES)")
+    r = run_mesbox_host(command, env)
     out = (r.stdout + r.stderr).strip().splitlines()
     if r.returncode:
         log("WARNING: could not sync the sim accounts: " + " | ".join(out[-3:]))
@@ -1536,6 +1808,12 @@ def main() -> None:
     sub.add_parser("mes-verify", help="read-only: sim MES points at 8010, nothing at 8000").set_defaults(fn=cmd_mes_verify)
     sub.add_parser("mes-status").set_defaults(fn=cmd_mes_status)
     sub.add_parser("mes-down", help="stop the sim MES (volumes kept)").set_defaults(fn=cmd_mes_down)
+    s = sub.add_parser("mes-web-setup", help="web MES on the sim ERPNext (/mes, no AppSmith): install, then verify")
+    s.add_argument("--no-browser", action="store_true"); s.set_defaults(fn=cmd_mes_web_setup)
+    s = sub.add_parser("mes-web-verify", help="read-only: web MES pages, no secrets, calls act for the signed-in user")
+    s.add_argument("--no-browser", action="store_true"); s.set_defaults(fn=cmd_mes_web_verify)
+    sub.add_parser("ensure-sim", help="what every reset re-checks: the sim API user's role and the web MES on the site "
+                                      "(installs it when missing); idempotent").set_defaults(fn=cmd_ensure_sim)
     sub.add_parser("runner-up", help="start the generator runner service (Phase 12)").set_defaults(fn=cmd_runner_up)
     sub.add_parser("runner-down", help="stop the generator runner service").set_defaults(fn=cmd_runner_down)
     s = sub.add_parser("runner-status", help="runner container state and its last log lines")

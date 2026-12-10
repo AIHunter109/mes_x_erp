@@ -3,7 +3,7 @@
 FROM python:3.12-alpine
 
 WORKDIR /mes
-COPY appsmith/app/MES_TEST.json /mes/app/MES_TEST.json
+COPY legacy/appsmith/app/MES_TEST.json /mes/app/MES_TEST.json
 COPY box/erpnext/server_scripts/ /mes/erpnext/server_scripts/
 COPY box/setup/mesbox.py box/setup/mes_schema.py /mes/setup/
 
