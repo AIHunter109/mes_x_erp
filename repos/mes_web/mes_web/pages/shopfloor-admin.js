@@ -470,7 +470,7 @@ function renderAdmin() {
   else if (A.tab === "defects") body = viewDefects();
   else if (A.tab === "scans") body = viewScans();
   else body = viewIssues();
-  $("#app").innerHTML = adminTop() + '<div class="sf-body">' + body + "</div>";
+  $("#app").innerHTML = navBar("Shopfloor Admin") + adminTop() + '<div class="sf-body">' + body + "</div>";
 }
 
 function wfBlank() {
@@ -814,7 +814,7 @@ async function loadAdmin() {
     A.me = r.operator; A.data = r;
     if (!A.tab) A.tab = A.me.maintenance && !A.me.supervisor ? "issues" : (r.defects ? "defects" : "issues");
   } catch (e) {
-    $("#app").innerHTML = '<div class="sf-body"><div class="banner bad">' + esc(e.message) + "</div></div>";
+    $("#app").innerHTML = navBar("Shopfloor Admin") + '<div class="sf-body"><div class="banner bad">' + esc(e.message) + "</div></div>";
     setBusy(false);
     return;
   }
@@ -960,7 +960,7 @@ document.addEventListener("click", async (e) => {
 
 startPage(() => {
   if (!operator() || operator() === "harness") {
-    $("#app").innerHTML = '<div class="sf-body"><div class="banner bad">No signed-in user. Open this page while logged in to Appsmith (or add ?as=&lt;erpnext user&gt; in the dev harness).</div></div>';
+    $("#app").innerHTML = navBar("Shopfloor Admin") + '<div class="sf-body"><div class="banner bad">No signed-in user. Open this page while logged in to Appsmith (or add ?as=&lt;erpnext user&gt; in the dev harness).</div></div>';
     return;
   }
   loadAdmin();

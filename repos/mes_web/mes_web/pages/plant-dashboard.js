@@ -498,7 +498,7 @@ function render() {
 
 function renderPlant() {
   const d = D.data;
-  if (!d) { $("#app").innerHTML = '<div class="pd-head"><div class="logo"><i>&#9670;</i>SHRDC</div><div class="t">Plant dashboard</div></div><div style="color:#fff;padding:20px">Loading&hellip;</div>'; return; }
+  if (!d) { $("#app").innerHTML = navBar("Plant Dashboard") + '<div class="pd-head"><div class="logo"><i>&#9670;</i>SHRDC</div><div class="t">Plant dashboard</div></div><div style="color:#fff;padding:20px">Loading&hellip;</div>'; return; }
   const t = d.totals, o = D.oee, p = o ? o.plant : {}, tg = o ? o.targets : {};
   const plantState = t.machines_down ? "bad" : d.stations.some((s) => s.state === "warn") ? "warn" : "ok";
   const winTxt = D.days === 1 ? "today" : "last " + D.days + " days";
@@ -538,7 +538,7 @@ function renderPlant() {
       '<div class="pd-ev"><div class="tm">' + esc(D.days === 1 ? fmtDT(e.at).slice(-5) : fmtDT(e.at, false)) + '</div><div class="ic ' + e.kind + '">' +
       ({ done: "&#10003;", start: "&#9654;", defect: "!", issue: "!", resolved: "&#10003;" }[e.kind] || "•") + "</div><div><b>" + esc(e.title) + "</b><span>" + esc(e.text) + "</span></div></div>").join("")
       : '<div class="pd-sub">No events in this window.</div>') + "</div></div></div></div>";
-  $("#app").innerHTML = h;
+  $("#app").innerHTML = navBar("Plant Dashboard") + h;
 }
 
 async function load() {
@@ -554,7 +554,7 @@ async function loadPlant() {
   else { D.oee = null; D.oeeErr = oee.status === "rejected" ? oee.reason.message : "unexpected reply"; }
   if (dash.status === "rejected") {
     toast(dash.reason.message, "err");
-    if (!D.data) { $("#app").innerHTML = '<div class="pd-head"><div class="logo"><i>&#9670;</i>SHRDC</div><div class="t">Plant dashboard</div></div><div style="color:#fff;padding:20px;font-size:18px">' + esc(dash.reason.message) + "</div>"; return; }
+    if (!D.data) { $("#app").innerHTML = navBar("Plant Dashboard") + '<div class="pd-head"><div class="logo"><i>&#9670;</i>SHRDC</div><div class="t">Plant dashboard</div></div><div style="color:#fff;padding:20px;font-size:18px">' + esc(dash.reason.message) + "</div>"; return; }
   } else {
     D.data = dash.value;
   }
@@ -571,7 +571,7 @@ document.addEventListener("click", (e) => {
 
 startPage(() => {
   if (!operator() || operator() === "harness") {
-    $("#app").innerHTML = '<div style="color:#fff;padding:20px">No signed-in user. Open this page while logged in to Appsmith.</div>';
+    $("#app").innerHTML = navBar("Plant Dashboard") + '<div style="color:#fff;padding:20px">No signed-in user. Open this page while logged in to Appsmith.</div>';
     return;
   }
   const q = (appsmith.model && appsmith.model.query) || {};
@@ -734,7 +734,7 @@ function renderMachines() {
       " · P " + mTxt(b.plant.performance) + " · Q " + mTxt(b.plant.quality) + " · targets OEE " + pctTxt(b.targets.oee) +
       " · mes_oee engine " + esc(b.engine_version || "") + ". Click a machine for its detail.</div>";
   }
-  $("#app").innerHTML = machinesHead("Machines · P1 Shah Alam Plant") + body;
+  $("#app").innerHTML = navBar("Plant Dashboard") + machinesHead("Machines · P1 Shah Alam Plant") + body;
 }
 
 function chart(series, key, opts) {
@@ -813,7 +813,7 @@ function renderDetail() {
       '<div class="pd-card"><h3>Data checks and issues <span class="pd-h">mes_oee engine ' + esc(b.engine_version || "") + "</span></h3>" + issueList(st, b.plant.issues) + "</div>" +
       "</div>";
   }
-  $("#app").innerHTML = machinesHead(esc(ws)) + body;
+  $("#app").innerHTML = navBar("Plant Dashboard") + machinesHead(esc(ws)) + body;
 }
 
 function setView(view, ws) {

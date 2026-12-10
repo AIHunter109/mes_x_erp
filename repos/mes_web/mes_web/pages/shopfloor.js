@@ -10929,7 +10929,7 @@ function render() {
   else if (S.screen === "assembly") body = screenAssembly();
   else if (S.screen === "defect") body = screenDefect();
   else if (S.screen === "mine") body = screenMine();
-  $("#app").innerHTML = head() + stepsBar() + body + andonHtml() + flashHtml();
+  $("#app").innerHTML = navBar("Shopfloor") + head() + stepsBar() + body + andonHtml() + flashHtml();
   afterRender();
 }
 
@@ -11389,7 +11389,7 @@ startPage((model) => {
   S.camAt = cam0 && cam0.at ? cam0.at : 0;
   appsmith.onModelChange((m) => watchCamera(m));
   if (!operator() || operator() === "harness") {
-    $("#app").innerHTML = '<main class="tl-main"><div class="tl-banner bad">No signed-in operator. Open this page while logged in to Appsmith (or add ?as=&lt;erpnext user&gt; in the dev harness).</div></main>';
+    $("#app").innerHTML = navBar("Shopfloor") + '<main class="tl-main"><div class="tl-banner bad">No signed-in operator. Open this page while logged in to Appsmith (or add ?as=&lt;erpnext user&gt; in the dev harness).</div></main>';
     return;
   }
   S.ws = PREFS.get("mes.sf.ws") || "";

@@ -700,6 +700,16 @@ def erp_password_ok(s, email, password):
         raise
 
 
+def is_common_password_rejection(error):
+    return error.status == 417 and "commonly used password" in frappe_error(error.body).lower()
+
+
+def warn_password_rejected(email):
+    log(f"WARN  ERPNext rejected the requested password for {email}: it is similar to a commonly used password. "
+        "The MES setup will continue, but the ERPNext password may not match; change the password or ERPNext "
+        "password policy to sync it.")
+
+
 def ensure_erp_account(erp, s, email, first, last, roles, password):
     """The ERPNext side of a person: enabled System User with at least these roles and this password."""
     for r in roles:
@@ -707,24 +717,40 @@ def ensure_erp_account(erp, s, email, first, last, roles, password):
             raise Blocked(f"ERPNext has no role {r!r} (needed by {email}).")
     u = erp.doc("User", email)
     if not u:
-        erp.insert({"doctype": "User", "email": email, "first_name": first, "last_name": last,
-                    "user_type": "System User", "send_welcome_email": 0, "enabled": 1,
-                    "roles": [{"role": r} for r in roles], "new_password": password})
+        doc = {"doctype": "User", "email": email, "first_name": first, "last_name": last,
+               "user_type": "System User", "send_welcome_email": 0, "enabled": 1,
+               "roles": [{"role": r} for r in roles], "new_password": password}
+        try:
+            erp.insert(doc)
+        except HttpError as e:
+            if not is_common_password_rejection(e):
+                raise
+            warn_password_rejected(email)
+            del doc["new_password"]
+            erp.insert(doc)
         log(f"added ERPNext user {email} ({len(roles)} roles)")
         return
     have = {r["role"] for r in u.get("roles", [])}
     need = [r for r in roles if r not in have]
-    changes = {}
-    if need or not u.get("enabled") or u.get("user_type") != "System User":
-        changes.update({"roles": u.get("roles", []) + [{"role": r} for r in need], "enabled": 1,
-                        "user_type": "System User"})
+    metadata_changed = bool(need or not u.get("enabled") or u.get("user_type") != "System User")
+    if metadata_changed:
+        erp.update("User", email, {"roles": u.get("roles", []) + [{"role": r} for r in need], "enabled": 1,
+                                   "user_type": "System User"})
+    password_changed = False
+    password_rejected = False
     if not erp_password_ok(s, email, password):
-        changes["new_password"] = password
-    if changes:
-        erp.update("User", email, changes)
-        what = ([f"{len(need)} roles"] if need else []) + (["password"] if "new_password" in changes else [])
+        try:
+            erp.update("User", email, {"new_password": password})
+            password_changed = True
+        except HttpError as e:
+            if not is_common_password_rejection(e):
+                raise
+            warn_password_rejected(email)
+            password_rejected = True
+    if metadata_changed or password_changed:
+        what = ([f"{len(need)} roles"] if need else []) + (["password"] if password_changed else [])
         log(f"upd   ERPNext user {email}: {', '.join(what) or 'enabled'}")
-    else:
+    elif not password_rejected:
         log(f"ok    ERPNext user {email}")
 
 

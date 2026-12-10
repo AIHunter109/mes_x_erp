@@ -90,6 +90,12 @@ const SECRET_PATTERNS = [/Authorization/i, /api[_-]?secret/i, /api[_-]?key/i, /t
       const full = (await page.innerText('body')).replace(/\s+/g, ' ');
       const missing = p.name === 'Plant Dashboard' ? (EXPECT[mode] || []).filter((t) => !full.toLowerCase().includes(t.toLowerCase())) : [];
       if (p.name === 'Plant Dashboard') for (const sel of EXPECT_CLASS[mode] || []) if (!(await page.$(sel))) missing.push('selector ' + sel);
+      const activeNav = { shopfloor: 'Shopfloor', 'plant-dashboard': 'Plant Dashboard', 'shopfloor-admin': 'Shopfloor Admin' }[p.slug];
+      if (activeNav) {
+        const nav = await page.$$eval('#app nav.nav [data-nav]', (links) => links.map((link) => link.textContent.trim()));
+        const current = await page.$eval('#app nav.nav [data-nav].on', (link) => link.textContent.trim()).catch(() => null);
+        if (nav.length !== 8 || !nav.includes(activeNav) || current !== activeNav) missing.push('MES navigation links or active page');
+      }
       const bad = calls.filter((c) => c.verb !== 'POST' || c.csrf !== CSRF || !/application\/json/.test(c.ctype || '') || c.auth || !/sid=test-session/.test(c.cookie || ''));
       const secrets = SECRET_PATTERNS.filter((re) => re.test(doc)).map(String);
       const stale = /localhost:8000/.test(doc);
