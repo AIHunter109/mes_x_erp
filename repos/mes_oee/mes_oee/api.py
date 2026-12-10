@@ -4,7 +4,7 @@
     POST /api/method/mes_oee.api.get_workstation_oee one workstation, with each day's engine result
     POST /api/method/mes_oee.api.get_oee_board       get_oee + per-hour (or per-day) series and current state
 
-The AppSmith MES widgets may only call ``/api/method/mes_[a-z_]+``, so they reach ``get_oee``
+The web MES pages may only call ``/api/method/mes_[a-z_]+``, so they reach ``get_oee``
 through the API Server Script ``mes_oee_dashboard`` and ``get_oee_board`` through ``mes_oee_board``
 (see ``mes_oee/install.py``).
 
@@ -215,7 +215,7 @@ def get_oee(from_date=None, to_date=None, days=None, workstations=None, **_ignor
 
     Without dates, ``days`` (default 1) means the last N days up to now. ``workstations`` is an
     optional list (JSON array or comma-separated). Extra keys (e.g. ``operator`` sent by the
-    AppSmith widgets) are ignored.
+    web MES pages) are ignored.
     """
     _check_permissions()
     d0, d1 = _window(from_date, to_date, days)

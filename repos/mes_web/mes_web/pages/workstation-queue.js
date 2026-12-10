@@ -1,8 +1,8 @@
-// ---- MES common (prepended to every page widget by build_app.py) ----
-// The widget never talks to ERPNext itself. It raises the Appsmith event "onCall" with
-// {id, method, path, body}; the page's ErpGet/ErpPost REST queries (server-side, API key kept in the
-// Appsmith datasource) run it and storeValue("mesResp_<id>", ...) the result, which flows back in
-// through the widget model (appsmith.model.store).
+// ---- MES common (shared by every page; keep identical in all page files) ----
+// The page never talks to ERPNext itself. It raises the bridge event "onCall" with
+// {id, method, path, body}; mes-bridge.js turns that into POST /api/method/<method> with the
+// signed-in user's session cookie and CSRF token, and stores "mesResp_<id>", which flows back in
+// through the model (appsmith.model.store).
 const MES = (() => {
   const pending = {};
   const handled = new Set();
@@ -21,14 +21,14 @@ const MES = (() => {
   function errText(r) {
     const d = r.data;
     // ERPNext answers "Failed to get method for command mes_xxx" when the MES Server Scripts are not on
-    // the site: the app was imported into AppSmith by hand instead of being installed by the start script.
+    // the site: install the MES server side on ERPNext (box/setup/mesbox.py web).
     const missing = /Failed to get method for command (mes_[a-z_]+)/.exec(JSON.stringify(d || ""));
     if (missing) {
       return missing[1] === "mes_oee_dashboard"
         ? "The OEE engine (the mes_oee app) is not installed on this ERPNext site."
         : "The MES is not installed on this ERPNext site (" + missing[1] + " is missing). " +
-          "Run start.ps1 (Windows) or start.sh (macOS/Linux) in the MES-x-ERPNext folder: it installs the " +
-          "MES on ERPNext. Importing the app into AppSmith by hand does not.";
+          "Run box/setup/mesbox.py web (or the install instructions in README.md): it installs the " +
+          "MES server side on ERPNext.";
     }
     try {
       if (d && d._server_messages) {
@@ -84,7 +84,7 @@ const MES = (() => {
   }
 
   // Read calls also go as POST /api/method/<name> with a JSON body: Frappe API server scripts accept both,
-  // and it keeps each Appsmith page down to ONE REST query ("Erp") with no query strings in the path.
+  // and it keeps each page down to one call shape with no query strings in the path.
   async function get(method, args) {
     return post(method, args);
   }
@@ -225,7 +225,7 @@ function navBar(active) {
 
 document.addEventListener("click", (e) => {
   // External links (ERPNext desk) must not open from inside the sandboxed widget frame: the new tab would inherit the
-  // sandbox, so ERPNext could not use its login cookie and the page hangs. Hand them to Appsmith's navigateTo instead.
+  // sandbox, so ERPNext could not use its login cookie and the page hangs. Hand them to the bridge's navigate instead.
   const ext = e.target.closest && e.target.closest("a[href^='http']");
   if (ext) {
     e.preventDefault();

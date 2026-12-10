@@ -6,7 +6,7 @@ app_email = "mes@example.com"
 app_license = "MIT"
 required_apps = ["erpnext"]
 
-# Creates/updates the API Server Script `mes_oee_dashboard`, the bridge the AppSmith widgets use
+# Creates/updates the API Server Script `mes_oee_dashboard`, the bridge the web MES pages use
 # (they may only call /api/method/mes_[a-z_]+). See mes_oee/install.py.
 after_install = "mes_oee.install.after_install"
 after_migrate = "mes_oee.install.after_migrate"

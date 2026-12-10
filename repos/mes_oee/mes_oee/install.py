@@ -2,7 +2,7 @@
 
 ``ensure_dashboard_script`` creates the API Server Script ``mes_oee_dashboard`` from
 ``server_scripts/mes_oee_dashboard.py``; ``ensure_board_script`` does the same for ``mes_oee_board``
-(the read-only bridge to ``mes_oee.api.get_oee_board``). The AppSmith widgets only allow paths matching
+(the read-only bridge to ``mes_oee.api.get_oee_board``). The web MES pages only allow paths matching
 ``^/api/method/mes_[a-z_]+$``, so they cannot call ``mes_oee.api.get_oee`` directly; the
 Server Script forwards to it with ``frappe.call`` (available in the Server Script sandbox).
 
