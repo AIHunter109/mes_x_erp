@@ -58,8 +58,8 @@
   if (!page) {
     document.body.className = "home";
     document.body.innerHTML = '<main><h1>MES web preview</h1>' +
-      '<p>The ' + manifest.pages.length + ' MES pages from <code>' + manifest.export + '</code>, rendered from the extracted files ' +
-      'with the web MES bridge. ERPNext is not connected: the Plant Dashboard shows sample data, the other pages their ' +
+      '<p>The ' + manifest.pages.length + ' MES pages, rendered from <code>repos/mes_web/mes_web/pages/</code> with the web MES bridge. ' +
+      'ERPNext is not connected: the Plant Dashboard shows sample data, the other pages their ' +
       'offline state.</p><ul>' + manifest.pages.map(function (p) {
         return '<li><a class="card" href="?mes_page=' + encodeURIComponent(p.slug) + '">' + p.name +
           '<small>' + p.slug + (p.camera ? ' · camera scan' : '') + '</small></a></li>';
