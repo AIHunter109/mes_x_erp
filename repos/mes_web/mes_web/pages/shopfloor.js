@@ -22,13 +22,15 @@ const MES = (() => {
     const d = r.data;
     // ERPNext answers "Failed to get method for command mes_xxx" when the MES Server Scripts are not on
     // the site: install the MES server side on ERPNext (box/setup/mesbox.py web).
-    const missing = /Failed to get method for command (mes_[a-z_]+)/.exec(JSON.stringify(d || ""));
+    const blob = JSON.stringify(d || "");
+    const missing = /Failed to get method for command (mes_[a-z_]+)/.exec(blob);
     if (missing) {
-      return missing[1] === "mes_oee_dashboard"
-        ? "The OEE engine (the mes_oee app) is not installed on this ERPNext site."
-        : "The MES is not installed on this ERPNext site (" + missing[1] + " is missing). " +
-          "Run box/setup/mesbox.py web (or the install instructions in README.md): it installs the " +
-          "MES server side on ERPNext.";
+      return "The MES is not installed on this ERPNext site (" + missing[1] + " is missing). " +
+        "Run box/setup/mesbox.py web (or the install instructions in README.md): it installs the " +
+        "MES server side on ERPNext.";
+    }
+    if (/mes_oee\.api\./.test(blob)) {
+      return "The OEE engine (the mes_oee app) is not installed on this ERPNext site.";
     }
     try {
       if (d && d._server_messages) {
@@ -11389,7 +11391,7 @@ startPage((model) => {
   S.camAt = cam0 && cam0.at ? cam0.at : 0;
   appsmith.onModelChange((m) => watchCamera(m));
   if (!operator() || operator() === "harness") {
-    $("#app").innerHTML = navBar("Shopfloor") + '<main class="tl-main"><div class="tl-banner bad">No signed-in operator. Open this page while logged in to Appsmith (or add ?as=&lt;erpnext user&gt; in the dev harness).</div></main>';
+    $("#app").innerHTML = navBar("Shopfloor") + '<main class="tl-main"><div class="tl-banner bad">No signed-in operator. Sign in to ERPNext and open this page again.</div></main>';
     return;
   }
   S.ws = PREFS.get("mes.sf.ws") || "";

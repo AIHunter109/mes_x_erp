@@ -3,7 +3,10 @@
 .env
 box/setup/.state/
 __pycache__/
+# Node modules for the Playwright web-MES tests; local only
+node_modules/
+# AppSmith runtime state, if anyone still has it locally
+appsmith-data/
 # Word lock files (open documents)
 ~$*
 mes-web-go.log
-setup-all.log
