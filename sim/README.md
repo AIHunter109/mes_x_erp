@@ -412,7 +412,7 @@ python sim/erpsim.py mes-web-verify
   prelude, the MES API user, the admin and sample ERPNext logins), then `mes-web-verify`.
 - `mes-web-verify` (read-only): signed out → login; signed in, all 9 pages answer 200 with no API key, secret or
   `localhost:8000`; a call acts for the signed-in user and one naming another operator is refused; the installed
-  prelude is session-bound; then every page in Chromium (`legacy/appsmith/tools/check_web_live.js`, `--no-browser` skips it).
+  prelude is session-bound; then every page in Chromium (`tools/check_web_live.js`, `--no-browser` skips it).
 - The page code is extracted from `legacy/appsmith/app/MES_TEST.json` by `python legacy/appsmith/tools/extract_pages.py` (then
   `build` + `up`); `mes-web-setup` refuses stale pages.
 - Take a `snapshot` after the first `mes-web-setup`, so resets keep it (a reset says so when the baseline lacks it).

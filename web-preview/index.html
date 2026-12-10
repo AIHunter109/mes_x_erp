@@ -8,7 +8,7 @@
   http://localhost:8090/web-preview/ . Pick a page; the widgets' own page menus also work.
 
   ERPNext is not connected: every /api/method/* call is answered here. The Plant Dashboard gets the sample data the
-  page tests use (legacy/appsmith/tools/samples.js); the other pages show their "cannot reach ERPNext" state.
+  page tests use (tools/samples.js); the other pages show their "cannot reach ERPNext" state.
   Add ?mode=error to see the Plant Dashboard's error state too.
 -->
 <html lang="en">
@@ -33,7 +33,7 @@
   // Folder paths, relative to this file.
   var PAGES_DIR = "../repos/mes_web/mes_web/pages/";
   var WEB_DIR = "../repos/mes_web/mes_web/web/";
-  var SAMPLES = "../legacy/appsmith/tools/samples.js";
+  var SAMPLES = "../tools/samples.js";
 </script>
 <script src="../repos/mes_web/mes_web/pages/pages.js"></script>
 </head>

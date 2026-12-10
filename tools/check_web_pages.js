@@ -9,7 +9,7 @@
 // onPref persists in localStorage; a 403 session-expired reply shows the sign-in banner; the camera scan path
 // (sfCam -> handleScan) reaches the Shopfloor widget; and no served page holds an API key, secret or token header.
 //
-//   node appsmith/tools/check_web_pages.js [screenshot-dir]
+//   node tools/check_web_pages.js [screenshot-dir]
 //
 // Needs Node, Python 3 and the `playwright` package with Chromium (as check_pages.js).
 let chromium, launchOpts = {};
@@ -22,7 +22,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { SAMPLE, OEE_SAMPLE, BOARD_SAMPLE, EXPECT, EXPECT_CLASS } = require('./samples.js');
 
-const APP = path.resolve(__dirname, '..', '..', 'repos', 'mes_web');
+const APP = path.resolve(__dirname, '..', 'repos', 'mes_web');
 const ORIGIN = 'http://mes.test';
 const CSRF = 'csrf-test-token-123';
 const shotDir = process.argv[2];

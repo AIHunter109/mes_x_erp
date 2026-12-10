@@ -23,7 +23,7 @@ if (!base || !email || !password) {
   process.exit(2);
 }
 if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
-const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', 'repos', 'mes_web', 'mes_web', 'pages', 'pages.json'), 'utf8'));
+const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'repos', 'mes_web', 'mes_web', 'pages', 'pages.json'), 'utf8'));
 const SECRET_PATTERNS = [/Authorization/i, /api[_-]?secret/i, /token\s+[0-9a-f]{10,}:[0-9a-f]{10,}/i, /ERPNEXT_API/];
 
 (async () => {

@@ -667,7 +667,7 @@ def cmd_mes_web_verify(args) -> dict:
           and out["prelude_session_bound"])
     if ok and not getattr(args, "no_browser", False) and shutil.which("node"):
         shots = EVIDENCE_DIR / "mes-web-shots"
-        r = subprocess.run(["node", str(REPO / "legacy" / "appsmith" / "tools" / "check_web_live.js"), SIM_URL, env["MES_ADMIN_EMAIL"],
+        r = subprocess.run(["node", str(REPO / "tools" / "check_web_live.js"), SIM_URL, env["MES_ADMIN_EMAIL"],
                             env["MES_ADMIN_PASSWORD"], str(shots), "--expect-oee"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
         enc = sys.stdout.encoding or "utf-8"

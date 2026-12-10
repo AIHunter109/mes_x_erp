@@ -6,7 +6,7 @@ bridge and toolbar ERPNext serves (`repos/mes_web/mes_web/web/`). No ERPNext, Fr
 - Open it: double-click `index.html`, or in the repo folder run `python -m http.server 8090` and open
   <http://localhost:8090/web-preview/>.
 - ERPNext is not connected. The Plant Dashboard shows the sample data the page tests use
-  (`legacy/appsmith/tools/samples.js`); the other pages show their offline state. `?mode=error` shows the Plant Dashboard's
+  (`tools/samples.js`); the other pages show their offline state. `?mode=error` shows the Plant Dashboard's
   offline state too.
-- After changing the archived AppSmith export, run `python legacy/appsmith/tools/extract_pages.py` and reload.
+- Edit the page files in `repos/mes_web/mes_web/pages/` and reload.
 - Test: `node web-preview/check_preview.js` (from disk) or `node web-preview/check_preview.js <url>`.
