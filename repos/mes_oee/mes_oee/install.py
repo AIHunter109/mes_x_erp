@@ -1,42 +1,27 @@
 """Install / migrate hooks.
 
-``ensure_dashboard_script`` creates the API Server Script ``mes_oee_dashboard`` from
-``server_scripts/mes_oee_dashboard.py``; ``ensure_board_script`` does the same for ``mes_oee_board``
-(the read-only bridge to ``mes_oee.api.get_oee_board``). The web MES pages only allow paths matching
-``^/api/method/mes_[a-z_]+$``, so they cannot call ``mes_oee.api.get_oee`` directly; the
-Server Script forwards to it with ``frappe.call`` (available in the Server Script sandbox).
+`after_install` stores the OEE Settings defaults. The OEE API is the whitelisted methods in
+``mes_oee.api`` (``get_oee``, ``get_workstation_oee``, ``get_oee_board``), which the web MES calls
+directly at ``/api/method/mes_oee.api.*``. No API Server Script is created any more; `after_migrate`
+removes the two pass-through wrappers that older versions installed.
 
-Run by hand with:  bench --site <site> execute mes_oee.install.ensure_scripts
+Run the cleanup by hand with:  bench --site <site> execute mes_oee.install.remove_legacy_scripts
 """
 
 from __future__ import annotations
 
-import os
-
 import frappe
 
-API_METHOD = "mes_oee_dashboard"
-BOARD_METHOD = "mes_oee_board"
+LEGACY_METHODS = ("mes_oee_dashboard", "mes_oee_board")
 MARKER = "# managed by mes_oee"
-SCRIPTS_DIR = os.path.join(os.path.dirname(__file__), "server_scripts")
-SCRIPT_PATH = os.path.join(SCRIPTS_DIR, "mes_oee_dashboard.py")
 
 
 def after_install():
     ensure_settings()
-    ensure_scripts()
 
 
 def after_migrate():
-    ensure_scripts()
-
-
-def ensure_scripts() -> list[str]:
-    return [ensure_dashboard_script(), ensure_board_script()]
-
-
-def ensure_board_script() -> str:
-    return ensure_script(BOARD_METHOD)
+    remove_legacy_scripts()
 
 
 def ensure_settings():
@@ -49,40 +34,22 @@ def ensure_settings():
     doc.save(ignore_permissions=True)
 
 
-def script_source(method: str = API_METHOD) -> str:
-    with open(os.path.join(SCRIPTS_DIR, method + ".py"), encoding="utf-8") as fh:
-        return fh.read()
+def remove_legacy_scripts() -> list[str]:
+    """Delete the pass-through API Server Scripts older mes_oee versions installed.
 
-
-def ensure_dashboard_script() -> str:
-    return ensure_script(API_METHOD)
-
-
-def ensure_script(method: str) -> str:
-    """Create or refresh one wrapper. Returns what happened (also printed during migrate)."""
-    source = script_source(method)
-    try:
+    A script whose body no longer starts with MARKER has local edits and is left in place.
+    """
+    out = []
+    for method in LEGACY_METHODS:
         name = frappe.db.get_value("Server Script", {"script_type": "API", "api_method": method})
-        if name:
-            doc = frappe.get_doc("Server Script", name)
-            if not (doc.script or "").startswith(MARKER):
-                msg = f"Server Script {name} has local edits (no '{MARKER}' line); left unchanged"
-            elif doc.script == source and not doc.disabled:
-                msg = f"Server Script {name} is up to date"
-            else:
-                doc.script, doc.disabled = source, 0
-                doc.save(ignore_permissions=True)
-                msg = f"Server Script {name} updated"
+        if not name:
+            continue
+        script = frappe.db.get_value("Server Script", name, "script") or ""
+        if not script.startswith(MARKER):
+            out.append(f"Server Script {name} has local edits; left in place")
         else:
-            doc = frappe.get_doc({"doctype": "Server Script", "__newname": method, "script_type": "API",
-                                  "api_method": method, "allow_guest": 0, "disabled": 0, "script": source})
-            doc.insert(ignore_permissions=True, set_name=method)
-            msg = f"Server Script {method} created"
-        frappe.db.commit()
-    except Exception:
-        frappe.log_error(title=f"mes_oee: could not create Server Script {method}")
-        msg = (f"mes_oee: could not create the Server Script {method} (see Error Log). Server "
-               "Scripts must be enabled: bench set-config -g server_script_enabled 1. Or create it by "
-               f"hand from mes_oee/server_scripts/{method}.py")
-    print(msg)
-    return msg
+            frappe.delete_doc("Server Script", name, ignore_permissions=True, force=True)
+            out.append(f"Server Script {name} removed (the API is now /api/method/mes_oee.api.*)")
+        print(out[-1])
+    frappe.db.commit()
+    return out

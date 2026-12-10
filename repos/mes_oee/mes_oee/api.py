@@ -4,9 +4,9 @@
     POST /api/method/mes_oee.api.get_workstation_oee one workstation, with each day's engine result
     POST /api/method/mes_oee.api.get_oee_board       get_oee + per-hour (or per-day) series and current state
 
-The web MES pages may only call ``/api/method/mes_[a-z_]+``, so they reach ``get_oee``
-through the API Server Script ``mes_oee_dashboard`` and ``get_oee_board`` through ``mes_oee_board``
-(see ``mes_oee/install.py``).
+The web MES pages call these directly (``mes-bridge.js`` allows these dotted paths), and so can any
+Frappe client: ``frappe.call``, ``bench execute``, or REST with a session or an API key. Frappe wraps
+the return in ``{"message": ...}``; permissions are the caller's.
 
 All ratios are fractions (0.873 = 87.3 %). ``None`` means "cannot be calculated" (e.g. no
 ideal cycle time, no planned time); the reason is in ``issues``. Values are never capped.

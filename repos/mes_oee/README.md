@@ -20,7 +20,6 @@ and whitelisted API methods. Design and decisions:
 | `plant.py` | ERPNext rows (Workstation working hours, Job Card time logs, Downtime Entry, standards) → engine → per-workstation and plant sums. No frappe import. |
 | `api.py` | Whitelisted `get_oee` and `get_workstation_oee` (database reads + permission checks) |
 | `install.py` | `after_install` / `after_migrate`: saves OEE Settings defaults, creates the `mes_oee_dashboard` Server Script |
-| `server_scripts/mes_oee_dashboard.py` | Source of that API Server Script (bridge for the web MES pages) |
 | `mes_oee/doctype/` | **OEE Settings** (single), **OEE Cycle Standard**, **OEE Downtime Rule** |
 
 ## API
@@ -54,8 +53,7 @@ and returns the same, plus `station.days[]`: the engine's full result for each d
 
 Both methods require read permission on Workstation, Job Card and Downtime Entry.
 
-The web MES pages reach `get_oee` through the API Server Script `mes_oee_dashboard`
-(`POST /api/method/mes_oee_dashboard`), because they may only call `mes_*` paths.
+The web MES and any Frappe client call mes_oee.api.get_oee / get_oee_board / get_workstation_oee directly.
 
 ## Install on the bench
 
