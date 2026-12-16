@@ -1,7 +1,7 @@
 [project]
 name = "mes_web"
 authors = [{ name = "SHRDC" }]
-description = "The MES pages served by ERPNext itself (/mes/<page>): the AppSmith widgets without AppSmith"
+description = "The MES pages served by ERPNext itself (/mes/<page>), rendered through the mes-bridge"
 requires-python = ">=3.10"
 readme = "README.md"
 dynamic = ["version"]

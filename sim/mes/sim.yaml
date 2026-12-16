@@ -14,14 +14,12 @@ warehouses:
   wip: P1 Work In Progress - VPT
   fg: P1 Finished Goods - VPT
 
-# Where the Appsmith app and install scripts reach this site.
+# Where the MES and the install scripts reach this site.
 erp:
   site: sim.localhost
   container: erpsim-bench-1
   public_url: http://localhost:8010
   datasource_url: http://host.docker.internal:8010
-appsmith:
-  url: http://localhost:8081
 
 # Generic install (setup/install-mes.ps1). Role -> Workstation Type that role works on.
 sector_roles:
@@ -35,7 +33,7 @@ sector_roles:
   MES Packing: P1 Packing
   MES Go-Kart Assembly: P1 Go-Kart Assembly
 api_user:
-  email: appsmith-mes-sim@local.test
+  email: mes-box-sim@local.test
   roles: [Manufacturing User, Manufacturing Manager, Stock User, MES Batch Reader]
 test_users:
   - {email: op1@local.test, first: Aina, last: Operator, roles: [Manufacturing User]}

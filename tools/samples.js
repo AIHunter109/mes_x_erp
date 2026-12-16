@@ -1,5 +1,5 @@
-// Sample ERPNext replies and expected page text shared by check_pages.js (AppSmith export) and
-// check_web_pages.js (the web MES served by ERPNext). Moved out of check_pages.js unchanged.
+// Sample ERPNext replies and expected page text shared by the page checks (check_web_pages.js renders the
+// web MES pages with mocked replies).
 const SAMPLE = {
   now: '2026-12-01 10:30:00',
   totals: { complete: 412, plan: 900, target_now: 450, defects: 9, performance: 91.6, availability: 87.2, quality: 97.9, machines_down: 1 },
@@ -68,7 +68,7 @@ const EXPECT = {
   'no-oee': ['OEE engine not reachable', 'Complete', 'P1-DRL-01', 'Availability × Performance × Quality'],
   machines: ['Machines', 'P1-DRL-01', '42m · Running', '73%', 'A 90% · P 90% · Q 90%', 'MFG-WO-1 · Drilling', 'Machine malfunction',
     'P over 100 %: check data', 'No data', 'parts per hour', 'Plant today: OEE 65.6%'],
-  'machines-old-engine': ['no mes_oee_board yet'],
+  'machines-old-engine': ['older than this page'],
   detail: ['All machines', 'Running · 42m', 'Good quantity', 'Scrap', 'Downtime by reason', 'MACHINE MALFUNCTION', 'target 85%',
     'Largest loss:', 'PLANNED_ALLOWANCE_EXCEEDED', '72.9%', '205 good of 210'],
 };

@@ -1,6 +1,6 @@
-// mes-ui.js: the few things AppSmith drew around the page widget, for the web MES.
-//   - a small toolbar (signed-in user, ERPNext link, sign out; "Camera scan" on pages that had AppSmith's CamScan)
-//   - the live camera scanner (replaces AppSmith's CODE_SCANNER_WIDGET "CamScan")
+// mes-ui.js: the few things drawn around the page widget, for the web MES.
+//   - a small toolbar (signed-in user, ERPNext link, sign out; "Camera scan" on pages that have a camera)
+//   - the live camera scanner
 //   - a banner when the ERPNext session ends
 // Everything lives in a Shadow DOM, so the widget's own CSS (body.tl *, body.pd * ...) cannot restyle it and its CSS
 // cannot leak into the widget. The page widgets themselves are unchanged; they draw their own page menu.
@@ -81,7 +81,7 @@
     $(".banner").style.display = "block";
   }
 
-  // ---------------------------------------------------------------- live camera scan (AppSmith CamScan replacement)
+  // ---------------------------------------------------------------- live camera scan
   const scan = $(".scan"), video = $("video"), msg = $(".msg");
   let stream = null, timer = null, detector = null, canvas = null, busy = false;
 
@@ -109,9 +109,8 @@
     code = String(code || "").trim();
     if (!code) return;
     stopCamera();
-    // Same as AppSmith's CamScan.onCodeDetected: storeValue('sfCam', {code, at}); the Shopfloor widget's
-    // watchCamera(model) then calls handleScan(code).
-    window.MESBridge.store("sfCam", { code: code, at: Date.now() });
+    // storeValue('sfCam', {code, at}); the Shopfloor widget's watchCamera(model) then calls handleScan(code).
+    window.mesBridge.store("sfCam", { code: code, at: Date.now() });
   }
 
   async function tick() {

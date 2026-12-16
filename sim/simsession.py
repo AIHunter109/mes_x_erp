@@ -86,8 +86,7 @@ Time-driven production generator (Phase 10); see docs/SIMULATOR-WALKTHROUGH.md:
                                 reset (identical events and OEE); ends with a reset
   workflow-step / workflow-run take --allow-over-speed: a produce faster than the running time allows is refused
 
-The MES on the simulator: the web MES at http://localhost:8010/mes/ (python sim/erpsim.py mes-web-*), or AppSmith on
-8082 (mes-*) when it runs; ERPSIM_MES=web|appsmith picks one. Tests use whichever answers (AppSmith first):
+The MES on the simulator: the web MES at http://localhost:8010/mes/ (python sim/erpsim.py mes-web-*):
   f0-test                       MES roadmap F0 acceptance: andon -> Downtime Entry (open, shared, idempotent close),
                                 get_oee by reason, Quality from a confirmed Scrap defect, operator token refusals
   mes-oee-test [--wo WO] [--no-browser]
@@ -2791,7 +2790,7 @@ MES_TEST_PRESET, MES_TEST_SEED = "breakdown_prone", 3      # 3.7 h of simulated 
 
 def mes_api(method: str, body: dict | None = None):
     """Call an MES API method on the sim as the sim MES's own API user (its key from the sim MES setup state)."""
-    api = E.mes_state()["api_user"]      # AppSmith setup volume, else the web MES install's host state
+    api = E.mes_state()["api_user"]      # the host-run web install's state file (mesbox.json)
     req = urllib.request.Request(f"{E.SIM_URL}/api/method/{method}", data=json.dumps(body or {}).encode(), method="POST",
                                  headers={"Authorization": f"token {api['key']}:{api['secret']}",
                                           "Content-Type": "application/json"})
@@ -2902,7 +2901,7 @@ def cmd_f0_test(args) -> None:
     (`reset --stop-active` first). Writes only to the sim; MES Shopfloor Settings and the Employee link it changes are
     restored at the end. Evidence: F:\\ERPsessions\\erpsim\\evidence\\f0-test-*.json."""
     results = []
-    api = E.mes_state()["api_user"]      # AppSmith setup volume, else the web MES install's host state
+    api = E.mes_state()["api_user"]      # the host-run web install's state file (mesbox.json)
     hdr = {"Authorization": f"token {api['key']}:{api['secret']}", "Content-Type": "application/json"}
 
     def mes(method: str, body: dict | None = None, http: str = "POST"):
@@ -3122,7 +3121,7 @@ def _cmd_mes_oee_test(args) -> None:
         if call("environment", "GET")["active_session"]:
             raise SystemExit("an active session exists; run `reset --stop-active` first")
         ver = E.mes_verify_current(argparse.Namespace())
-        record(f"sim MES ({E.mes_mode()}) answers and calls only the sim (8010); nothing names port 8000",
+        record("the sim MES (web) answers and calls only the sim (8010); nothing names port 8000",
                ver["ok"], datasource=ver["datasource_urls"], mentions_8000=ver["export_mentions_8000"])
         day = _last_workday(dt.date.today())
         start = dt.datetime.combine(day, dt.time(8, 0))
@@ -3184,11 +3183,11 @@ def _cmd_mes_oee_test(args) -> None:
         if os.environ.get("PLAYWRIGHT_CORE") and not args.no_browser:
             shots = E.EVIDENCE_DIR / "phase11-mes-shots"
             pr = subprocess.run(["node", str(Path(__file__).parent / "tools" / "mes_dashboard_check.js"), str(E.MES_ENV),
-                                 str(exp_path), str(shots), E.mes_mode()], capture_output=True, text=True, encoding="utf-8",
+                                 str(exp_path), str(shots)], capture_output=True, text=True, encoding="utf-8",
                                 errors="replace", timeout=600)
             enc = sys.stdout.encoding or "utf-8"      # a Windows console / redirect is often cp1252
             print(((pr.stdout or "")[-4000:] + (pr.stderr or "")[-2000:]).encode(enc, "replace").decode(enc))
-            record(f"the sim MES page ({E.mes_mode()}) shows the same figures in the machine tiles and the detail",
+            record("the sim MES page (web) shows the same figures in the machine tiles and the detail",
                    pr.returncode == 0, rc=pr.returncode, shots=str(shots),
                    checks=[l for l in pr.stdout.splitlines() if l.startswith(("PASS", "FAIL"))][:30])
         res_reset = reset_environment(stop_active=True)
@@ -3794,55 +3793,21 @@ def cmd_safety_test(args) -> None:
         # 2. no secrets in frontend code
         secrets = _secret_values()
         page = urllib.request.urlopen(f"{E.SIM_URL}/sim-console", timeout=60).read().decode("utf-8", "replace")
+        pages_dir = E.REPO / "repos" / "mes_web" / "mes_web" / "pages"
         sources = {"sim console page (served)": page,
                    "sim console source": (E.SIM_DIR / "apps/erpsim_session/erpsim_session/www/sim-console.html")
                    .read_text(encoding="utf-8"),
-                   "MES export in git (legacy/appsmith/app/MES_TEST.json)": (E.REPO / "legacy/appsmith/app/MES_TEST.json")
-                   .read_text(encoding="utf-8")}
-        try:
-            env = E.load_env(E.MES_ENV)
-            mb = E.mes_box()
-            a = mb.AppSmith(E.MES_URL, E.MES_URL)
-            a.sign_in(env["MES_ADMIN_EMAIL"], env["MES_ADMIN_PASSWORD"], env.get("MES_ADMIN_NAME", ""))
-            ws = (a.call("GET", "/api/v1/workspaces/home") or [])[0]
-            apps = a.call("GET", f"/api/v1/applications/home?workspaceId={ws['id']}") or []
-            apps = apps.get("applications", []) if isinstance(apps, dict) else apps
-            app = next(x for x in apps if x["name"] == mb.APP_NAME)
-            # what a browser loads to view the app (viewer) and to edit its pages; AppSmith runs REST queries on its
-            # server, so the datasource's headers are not part of these
-            for nm, path in (("sim MES (8082) viewer: actions", f"/api/v1/actions/view?applicationId={app['id']}"),
-                             ("sim MES (8082) viewer: pages", f"/api/v1/pages?applicationId={app['id']}&mode=PUBLISHED"),
-                             ("sim MES (8082) editor: page actions", f"/api/v1/actions?applicationId={app['id']}")):
-                sources[nm] = mb.http("GET", E.MES_URL + path, a.headers(), None, a.opener, timeout=120)[2]
-            # developer / admin only: the app export and the datasource list carry the datasource's Authorization
-            # header (the box installer stores the MES API token there; AppSmith does not treat headers as secrets)
-            dev = {"sim MES (8082) app export (admin)": mb.http(
-                       "GET", f"{E.MES_URL}/api/v1/applications/export/{app['id']}", a.headers(), None, a.opener,
-                       timeout=120)[2],
-                   "sim MES (8082) datasources (developer)": mb.http(
-                       "GET", f"{E.MES_URL}/api/v1/datasources?workspaceId={ws['id']}", a.headers(), None, a.opener,
-                       timeout=120)[2]}
-        except Exception as e:                            # noqa: BLE001
-            record(I2, "read the sim MES app from 8082", False, error=f"{type(e).__name__}: {e}"[:200])
-            dev = {}
+                   "web MES pages in git": "\n".join(
+                       f.read_text(encoding="utf-8", errors="replace")
+                       for f in sorted(pages_dir.iterdir()) if f.suffix in (".js", ".css", ".html", ".json"))}
         hits = {name: sorted(lbl for lbl, v in secrets.items() if v in body) for name, body in sources.items()}
         pat = re.compile(r"token\s+[0-9a-f]{15}:[0-9a-f]{15}", re.I)
         tok = {name: len(pat.findall(body)) for name, body in sources.items()}
         record(I2, f"none of the {len(secrets)} sim secrets (API keys, secrets, passwords) appears in frontend code: the "
-               "sim console, the MES export in git, or what a browser loads to view / edit the sim MES pages; no "
-               "'token key:secret' literal either",
-               len(secrets) >= 4 and len(sources) >= 6 and not any(hits.values()) and not any(tok.values()),
+               "sim console or the web MES pages in git; no 'token key:secret' literal either",
+               len(secrets) >= 4 and len(sources) >= 3 and not any(hits.values()) and not any(tok.values()),
                secrets_checked=len(secrets), hits=hits, token_literals=tok,
                bytes={k: len(v) for k, v in sources.items()})
-        dhits = {name: sorted(lbl for lbl, v in secrets.items() if v in body) for name, body in dev.items()}
-        ev["finding_datasource_header"] = {
-            "where": "AppSmith datasource ERPNext, datasourceConfiguration.headers (Authorization: token key:secret)",
-            "visible_to": "AppSmith developers / admins (app export, datasource list), not to viewers",
-            "hits": dhits, "token_literals": {n: len(pat.findall(b)) for n, b in dev.items()},
-            "recommendation": "box installer: use AppSmith's API-key authentication (encrypted, left out of exports)"}
-        record(I2, "the MES API token is only where AppSmith developers / admins can read it (the datasource's header "
-               "in the app export and the datasource list); finding for the owner, see the progress log",
-               bool(dev) and all(len(pat.findall(b)) <= 1 for b in dev.values()), hits=dhits)
         listed = subprocess.run(["git", "-C", str(E.REPO), "ls-files", "--cached", "--others", "--exclude-standard"],
                                 capture_output=True, text=True).stdout.split()
         bad = [f for f in listed if f.endswith(".env") or "mesbox-sim" in f or "sim-api" in f
@@ -3992,9 +3957,9 @@ def cmd_safety_test(args) -> None:
         record(I10, "ERPNext documents the sim writes say [SIMULATION] (Stock Entries, Downtime Entries)",
                bool(se_r) and all("[SIMULATION]" in (x["remarks"] or "") for x in se_r + de_r),
                stock_entries=len(se_r), downtime_entries=len(de_r))
-        mes_json = sources["MES export in git (legacy/appsmith/app/MES_TEST.json)"]
-        record(I10, "no simulator controls or SIMULATION banner inside the MES app (owner decision)",
-               "SIMULATION ENVIRONMENT" not in mes_json and "sim-console" not in mes_json)
+        mes_pages = sources["web MES pages in git"]
+        record(I10, "no simulator controls or SIMULATION banner inside the web MES pages (owner decision)",
+               "SIMULATION ENVIRONMENT" not in mes_pages and "sim-console" not in mes_pages)
 
         # 8 + 9. reset restricted to the sim; baseline verified after every reset
         st = E.runner_state()
@@ -4666,9 +4631,9 @@ def cmd_e2e_test(args) -> None:
                                                   for k in ("availability", "performance", "quality", "oee")}})
             shots = E.EVIDENCE_DIR / "phase13-mes-shots"
             pr = subprocess.run(["node", str(Path(__file__).parent / "tools" / "mes_dashboard_check.js"),
-                                 str(E.MES_ENV), str(exp_path), str(shots), E.mes_mode()], capture_output=True, text=True,
+                                 str(E.MES_ENV), str(exp_path), str(shots)], capture_output=True, text=True,
                                 encoding="utf-8", errors="replace", timeout=600)
-            record(12, f"the sim MES page ({E.mes_mode()}: Plant Dashboard, machines view, in Chrome) shows the same figures",
+            record(12, "the sim MES page (web: Plant Dashboard, machines view, in Chrome) shows the same figures",
                    pr.returncode == 0, rc=pr.returncode, shots=str(shots),
                    checks=[l for l in pr.stdout.splitlines() if l.startswith(("PASS", "FAIL"))][:30])
 
@@ -4952,7 +4917,7 @@ def main() -> None:
     s = sub.add_parser("safety-test"); s.add_argument("--wo"); s.set_defaults(fn=cmd_safety_test)
     s = sub.add_parser("e2e-test", help="Phase 13: the brief's 15 steps in one session; ends with a reset")
     s.add_argument("--wo")
-    s.add_argument("--no-browser", action="store_true", help="skip the MES page check in Chrome (web MES or AppSmith)")
+    s.add_argument("--no-browser", action="store_true", help="skip the MES page check in Chrome")
     s.set_defaults(fn=cmd_e2e_test)
     s = sub.add_parser("failure-test", help="Phase 13: the brief's failure tests not covered elsewhere; ends with a reset")
     s.add_argument("--wo")
@@ -4960,7 +4925,7 @@ def main() -> None:
     sub.add_parser("f0-test").set_defaults(fn=cmd_f0_test)
     s = sub.add_parser("mes-oee-test")
     s.add_argument("--wo")
-    s.add_argument("--no-browser", action="store_true", help="skip the MES page check in Chrome (web MES or AppSmith)")
+    s.add_argument("--no-browser", action="store_true", help="skip the MES page check in Chrome")
     s.set_defaults(fn=cmd_mes_oee_test)
     args = p.parse_args()
     try:

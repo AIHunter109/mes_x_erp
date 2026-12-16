@@ -2,7 +2,7 @@
 // The page never talks to ERPNext itself. It raises the bridge event "onCall" with
 // {id, method, path, body}; mes-bridge.js turns that into POST /api/method/<method> with the
 // signed-in user's session cookie and CSRF token, and stores "mesResp_<id>", which flows back in
-// through the model (appsmith.model.store).
+// through the model (mesBridge.model.store).
 const MES = (() => {
   const pending = {};
   const handled = new Set();
@@ -24,11 +24,12 @@ const MES = (() => {
     // the site: install the MES server side on ERPNext (box/setup/mesbox.py web).
     const missing = /Failed to get method for command (mes_[a-z_]+)/.exec(JSON.stringify(d || ""));
     if (missing) {
-      return missing[1] === "mes_oee_dashboard"
-        ? "The OEE engine (the mes_oee app) is not installed on this ERPNext site."
-        : "The MES is not installed on this ERPNext site (" + missing[1] + " is missing). " +
-          "Run box/setup/mesbox.py web (or the install instructions in README.md): it installs the " +
-          "MES server side on ERPNext.";
+      return "The MES is not installed on this ERPNext site (" + missing[1] + " is missing). " +
+        "Run box/setup/mesbox.py web (or the install instructions in README.md): it installs the " +
+        "MES server side on ERPNext.";
+    }
+    if (/mes_oee\.api\./.test(JSON.stringify(d || ""))) {
+      return "The OEE engine (the mes_oee app) is not installed on this ERPNext site.";
     }
     try {
       if (d && d._server_messages) {
@@ -63,7 +64,7 @@ const MES = (() => {
     return new Promise((resolve, reject) => {
       const id = uid();
       pending[id] = { resolve, reject };
-      appsmith.triggerEvent("onCall", { id: id, method: method, path: path, body: body || {} });
+      mesBridge.triggerEvent("onCall", { id: id, method: method, path: path, body: body || {} });
       setTimeout(() => {
         if (pending[id]) {
           delete pending[id];
@@ -96,7 +97,7 @@ const MES = (() => {
   }
 
   function navigate(page, params) {
-    appsmith.triggerEvent("onNavigate", { page: page, params: params || {} });
+    mesBridge.triggerEvent("onNavigate", { page: page, params: params || {} });
   }
 
   function deskUrl(doctype, name) {
@@ -229,7 +230,7 @@ document.addEventListener("click", (e) => {
   const ext = e.target.closest && e.target.closest("a[href^='http']");
   if (ext) {
     e.preventDefault();
-    appsmith.triggerEvent("onNavigate", { page: ext.getAttribute("href"), params: {} });
+    mesBridge.triggerEvent("onNavigate", { page: ext.getAttribute("href"), params: {} });
     return;
   }
   const a = e.target.closest && e.target.closest("[data-nav]");
@@ -241,14 +242,14 @@ document.addEventListener("click", (e) => {
 
 function startPage(init) {
   let started = false;
-  appsmith.onModelChange((model) => {
+  mesBridge.onModelChange((model) => {
     MES.deliver(model);
   });
-  appsmith.onReady(() => {
-    MES.deliver(appsmith.model);
+  mesBridge.onReady(() => {
+    MES.deliver(mesBridge.model);
     if (!started) {
       started = true;
-      init(appsmith.model || {});
+      init(mesBridge.model || {});
     }
   });
 }
@@ -260,7 +261,7 @@ const ERP_PUBLIC = "http://localhost:8000";
 document.body.classList.add("sf");
 
 function operator() {
-  const m = appsmith.model || {};
+  const m = mesBridge.model || {};
   return m.user || "";
 }
 
@@ -278,14 +279,14 @@ const PREFS = (() => {
     get(k) {
       if (ls) return ls.getItem(k);
       if (k in mem) return mem[k];
-      const st = (appsmith.model && appsmith.model.store) || {};
+      const st = (mesBridge.model && mesBridge.model.store) || {};
       const v = st["sfPref_" + k.replace(/[^a-zA-Z0-9]/g, "_")];
       return v === undefined || v === null ? null : String(v);
     },
     set(k, v) {
       if (ls) { if (v === null) ls.removeItem(k); else ls.setItem(k, v); return; }
       mem[k] = v;
-      appsmith.triggerEvent("onPref", { key: "sfPref_" + k.replace(/[^a-zA-Z0-9]/g, "_"), value: v });
+      mesBridge.triggerEvent("onPref", { key: "sfPref_" + k.replace(/[^a-zA-Z0-9]/g, "_"), value: v });
     },
   };
 })();
@@ -372,10 +373,8 @@ function qtyFmt(v) {
 // ---- Plant dashboard page (Tulip-style) ----
 // Two independent calls, refreshed every 30 seconds:
 //  * mes_sf_dashboard  - complete / plan / defects, hourly output, stations, event feed, defect charts.
-//  * mes_oee_dashboard - Availability, Performance, Quality and OEE from the mes_oee engine. This API
-//    Server Script forwards to the whitelisted mes_oee.api.get_oee (installed by the mes_oee app),
-//    because this page may only call /api/method/mes_[a-z_]+. Ratios arrive as fractions; null means
-//    "cannot be calculated" and the reason is in `issues`.
+//  * mes_oee.api.get_oee - Availability, Performance, Quality and OEE from the installed mes_oee app.
+//    Ratios arrive as fractions; null means "cannot be calculated" and the reason is in `issues`.
 // If the engine call fails, the A/P/Q/OEE figures show "–" with the error; the rest of the page still
 // works. The page never computes OEE itself and never falls back to other definitions.
 document.body.classList.remove("sf");
@@ -459,7 +458,7 @@ function flagIcon(issues) {
 }
 
 function oeeNote() {
-  if (D.oeeErr) return '<div class="pd-note err">OEE engine not reachable (mes_oee_dashboard): ' + esc(D.oeeErr) + "</div>";
+  if (D.oeeErr) return '<div class="pd-note err">OEE engine not reachable (mes_oee.api.get_oee): ' + esc(D.oeeErr) + "</div>";
   const o = D.oee;
   if (!o) return '<div class="pd-sub">Loading engine figures&hellip;</div>';
   const p = o.plant, notes = [];
@@ -548,7 +547,7 @@ async function load() {
 
 async function loadPlant() {
   const days = D.days;
-  const [dash, oee] = await Promise.allSettled([api("mes_sf_dashboard", { days: days }), MES.post("mes_oee_dashboard", { days: days })]);
+  const [dash, oee] = await Promise.allSettled([api("mes_sf_dashboard", { days: days }), MES.post("mes_oee.api.get_oee", { days: days })]);
   if (days !== D.days) return;          // the window changed while these were in flight
   if (oee.status === "fulfilled" && oee.value && oee.value.plant) { D.oee = oee.value; D.oeeErr = null; }
   else { D.oee = null; D.oeeErr = oee.status === "rejected" ? oee.reason.message : "unexpected reply"; }
@@ -574,7 +573,7 @@ startPage(() => {
     $("#app").innerHTML = navBar("Plant Dashboard") + '<div style="color:#fff;padding:20px">No signed-in user. Sign in to ERPNext and open this page again.</div>';
     return;
   }
-  const q = (appsmith.model && appsmith.model.query) || {};
+  const q = (mesBridge.model && mesBridge.model.query) || {};
   if (q.view === "machines" || q.ws) { D.view = "machines"; D.ws = q.ws || null; }
   if (q.metric && METRICS[q.metric]) D.metric = q.metric;
   if (q.range && RANGES[q.range]) D.range = q.range;
@@ -584,8 +583,8 @@ startPage(() => {
 });
 
 // ---- Machines view: overview tiles -> workstation detail (Phase 11) ----
-// One read-only call, mes_oee_board (API Server Script -> mes_oee.api.get_oee_board): the same engine figures as
-// mes_oee_dashboard for the window, plus each workstation's per-hour (per-day for 7 days) series and its current
+// One read-only call, mes_oee.api.get_oee_board: the same engine figures as get_oee for the window, plus each
+// workstation's per-hour (per-day for 7 days) series and its current
 // state from Job Card time logs and Downtime Entries. The page only renders; it computes no OEE of its own.
 const METRICS = { oee: ["OEE", "oee"], availability: ["Availability", "availability"], performance: ["Performance", "performance"], quality: ["Quality", "quality"] };
 const RANGES = { today: "Today", yesterday: "Yesterday", "7d": "7 days" };
@@ -635,9 +634,9 @@ function windowArgs() {
 }
 
 function boardError(msg) {
-  if (/mes_oee_board/.test(msg)) {
-    return "This ERPNext site's OEE engine (the mes_oee app) has no mes_oee_board yet. Update mes_oee on the site " +
-      "(bench migrate) to use the machine view; the plant view still works.";
+  if (/DoesNotExistError|AttributeError|mes_oee\.api\.get_oee_board|OEE engine.*not installed/i.test(msg)) {
+    return "This ERPNext site's OEE engine (the mes_oee app) is not installed, or is older than this page: install " +
+      "or update mes_oee (bench install-app mes_oee / bench migrate) to use the machine view; the plant view still works.";
   }
   return msg;
 }
@@ -647,9 +646,9 @@ async function loadMachines() {
   if (D.ws) args.workstations = [D.ws];
   else if (D.data && D.data.stations && D.data.stations.length) args.workstations = D.data.stations.map((s) => s.workstation);
   try {
-    const b = await MES.post("mes_oee_board", args);
+    const b = await MES.post("mes_oee.api.get_oee_board", args);
     if (key !== D.view + "|" + D.range + "|" + (D.ws || "")) return;   // the view changed while in flight
-    if (!b || !b.plant) throw new Error("unexpected reply from mes_oee_board");
+    if (!b || !b.plant) throw new Error("unexpected reply from mes_oee.api.get_oee_board");
     D.board = b; D.boardErr = null; D.boardKey = key;
   } catch (e) {
     if (key !== D.view + "|" + D.range + "|" + (D.ws || "")) return;

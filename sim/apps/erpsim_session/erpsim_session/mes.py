@@ -1,6 +1,6 @@
 """MES-facing read API on the erpsim site (Phase 6).
 
-These calls give Appsmith one stable surface for the Simulation Centre:
+These calls give the Simulation Centre one stable surface:
 
   environment()                  is this the simulation, which session holds the environment, API version
   list_sessions(status, limit)   session history, newest first, filterable by status

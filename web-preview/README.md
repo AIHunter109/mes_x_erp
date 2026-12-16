@@ -1,7 +1,7 @@
 # web-preview
 
-`index.html` renders the 9 MES pages straight from the extracted files (`repos/mes_web/mes_web/pages/`), with the same
-bridge and toolbar ERPNext serves (`repos/mes_web/mes_web/web/`). No ERPNext, Frappe or AppSmith needed.
+`index.html` renders the 9 MES pages straight from the page files (`repos/mes_web/mes_web/pages/`), with the same
+bridge and toolbar ERPNext serves (`repos/mes_web/mes_web/web/`). No ERPNext or Frappe needed.
 
 - Open it: double-click `index.html`, or in the repo folder run `python -m http.server 8090` and open
   <http://localhost:8090/web-preview/>.

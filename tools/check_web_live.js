@@ -2,7 +2,7 @@
 // login page, opens every MES page at /mes/<page> in headless Chromium and reports each page's MES calls (HTTP status)
 // and JavaScript errors. Read-only: it only opens pages (their load-time calls are reads).
 //
-//   node appsmith/tools/check_web_live.js <base-url> <email> <password> [screenshot-dir] [--expect-oee]
+//   node tools/check_web_live.js <base-url> <email> <password> [screenshot-dir] [--expect-oee]
 //
 // Fails when: the login fails, a page does not load, a page has an uncaught JS error, a load-time MES call answers
 // 5xx / 403 / 404 / CSRF error, or a served page holds something that looks like an API key or secret.
@@ -69,9 +69,9 @@ const SECRET_PATTERNS = [/Authorization/i, /api[_-]?secret/i, /token\s+[0-9a-f]{
       // The OEE engine (mes_oee) must answer and the card must render. Figures appear only when the day has production
       // (a freshly reset sim has none yet), so they are printed, not required.
       const card = await page.evaluate(() => (document.body.innerText || '').replace(/\s+/g, ' '));
-      const oeeCall = calls.find((c) => c.method === 'mes_oee_dashboard');
+      const oeeCall = calls.find((c) => c.method === 'mes_oee.api.get_oee');
       out(!!oeeCall && oeeCall.status === 200 && !/OEE engine not reachable|not installed/i.test(card) && /mes_oee engine/.test(card),
-        'Plant Dashboard: OEE engine answers and the OEE card renders', oeeCall ? 'mes_oee_dashboard:' + oeeCall.status : 'no OEE call');
+        'Plant Dashboard: OEE engine answers and the OEE card renders', oeeCall ? 'mes_oee.api.get_oee:' + oeeCall.status : 'no OEE call');
       const m = /OEE[^%]{0,60}?(\d+(?:\.\d+)?)%/.exec(card);
       console.log('     OEE card: ' + (m ? 'OEE ' + m[1] + '% ' : 'no figures yet (no production in the window) ') +
         (card.match(/(Availability|Performance|Quality)\s*[\d.]+%/g) || []).join(' · '));

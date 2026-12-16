@@ -6,7 +6,7 @@ M = {
     "ROLES": ["Manufacturing User", "Manufacturing Manager", "System Manager"],
 }
 
-# Who may call. Through AppSmith every call runs as the MES API user (a Manufacturing Manager). Through the web MES
+# Through the web MES
 # (/mes/<page>, served by ERPNext) a call runs as the signed-in person, so the shopfloor scripts (and the work order
 # detail they open) also accept the Maintenance roles, as mes_operator always has. mesbox renders "SCRIPT" per script;
 # an install that does not (older installers) keeps the strict list.
@@ -109,7 +109,7 @@ def mes_conflicts(M, from_time=None, to_time=None, workstation=None):
 
 
 M["SF"] = {
-    "API_USERS": M.get("API_USERS", ["appsmith-mes@local.test", "copilot-api@copilot.local"]),
+    "API_USERS": M.get("API_USERS", ["mes-box-api@mesbox.local", "copilot-api@copilot.local"]),
     "UNIT_DOCTYPE": "Tracked Item",
     "BLOCKING_DEFECT": ["Reported", "Under Review", "Rework Required"],
     "OPEN_ISSUE": ["Open", "Acknowledged", "In Progress"],
@@ -159,7 +159,7 @@ def mes_issue_token(M, user, emp):
     tok = frappe.utils.generate_hash(length=40)
     hours = frappe.utils.cint(frappe.db.get_single_value(M["SF"]["SETTINGS_DT"], "token_hours")) or M["SF"]["TOKEN_HOURS"]
     now = frappe.utils.now_datetime()
-    # The station login the token is bound to: the signed-in person (web MES), or the AppSmith user's email.
+    # The station login the token is bound to: the signed-in person (web MES), or the operator an API user names.
     station = frappe.session.user if frappe.session.user not in M["SF"]["API_USERS"] else (M["arg"](M, "operator") or user)
     doc = frappe.get_doc({"doctype": M["SF"]["SESSION_DT"], "token_hash": frappe.utils.sha256_hash(tok), "user": user,
                           "employee": emp["id"], "employee_name": emp["name"], "station_user": station,
@@ -170,7 +170,7 @@ def mes_issue_token(M, user, emp):
 
 def mes_operator(M, need=None):
     """The shopfloor person behind this call; their ERPNext roles decide what they may do.
-    Token mode off (default): Appsmith sends its logged-in user's email as `operator`; it must be an enabled ERPNext
+    Token mode off (default): the caller sends the logged-in user's email as `operator`; it must be an enabled ERPNext
     user. A call made with a person's own ERPNext session (the web MES) acts for that signed-in user only. Token mode on: the person comes from the server-side session of the `operator_token` issued at badge-in
     (Employee > User ID of the badge); an `operator` in the body that is not the session's station user is refused."""
     email = M["arg"](M, "operator")

@@ -2,7 +2,7 @@
 // The page never talks to ERPNext itself. It raises the bridge event "onCall" with
 // {id, method, path, body}; mes-bridge.js turns that into POST /api/method/<method> with the
 // signed-in user's session cookie and CSRF token, and stores "mesResp_<id>", which flows back in
-// through the model (appsmith.model.store).
+// through the model (mesBridge.model.store).
 const MES = (() => {
   const pending = {};
   const handled = new Set();
@@ -65,7 +65,7 @@ const MES = (() => {
     return new Promise((resolve, reject) => {
       const id = uid();
       pending[id] = { resolve, reject };
-      appsmith.triggerEvent("onCall", { id: id, method: method, path: path, body: body || {} });
+      mesBridge.triggerEvent("onCall", { id: id, method: method, path: path, body: body || {} });
       setTimeout(() => {
         if (pending[id]) {
           delete pending[id];
@@ -98,7 +98,7 @@ const MES = (() => {
   }
 
   function navigate(page, params) {
-    appsmith.triggerEvent("onNavigate", { page: page, params: params || {} });
+    mesBridge.triggerEvent("onNavigate", { page: page, params: params || {} });
   }
 
   function deskUrl(doctype, name) {
@@ -231,7 +231,7 @@ document.addEventListener("click", (e) => {
   const ext = e.target.closest && e.target.closest("a[href^='http']");
   if (ext) {
     e.preventDefault();
-    appsmith.triggerEvent("onNavigate", { page: ext.getAttribute("href"), params: {} });
+    mesBridge.triggerEvent("onNavigate", { page: ext.getAttribute("href"), params: {} });
     return;
   }
   const a = e.target.closest && e.target.closest("[data-nav]");
@@ -243,14 +243,14 @@ document.addEventListener("click", (e) => {
 
 function startPage(init) {
   let started = false;
-  appsmith.onModelChange((model) => {
+  mesBridge.onModelChange((model) => {
     MES.deliver(model);
   });
-  appsmith.onReady(() => {
-    MES.deliver(appsmith.model);
+  mesBridge.onReady(() => {
+    MES.deliver(mesBridge.model);
     if (!started) {
       started = true;
-      init(appsmith.model || {});
+      init(mesBridge.model || {});
     }
   });
 }
@@ -262,7 +262,7 @@ const ERP_PUBLIC = "http://localhost:8000";
 document.body.classList.add("sf");
 
 function operator() {
-  const m = appsmith.model || {};
+  const m = mesBridge.model || {};
   return m.user || "";
 }
 
@@ -280,14 +280,14 @@ const PREFS = (() => {
     get(k) {
       if (ls) return ls.getItem(k);
       if (k in mem) return mem[k];
-      const st = (appsmith.model && appsmith.model.store) || {};
+      const st = (mesBridge.model && mesBridge.model.store) || {};
       const v = st["sfPref_" + k.replace(/[^a-zA-Z0-9]/g, "_")];
       return v === undefined || v === null ? null : String(v);
     },
     set(k, v) {
       if (ls) { if (v === null) ls.removeItem(k); else ls.setItem(k, v); return; }
       mem[k] = v;
-      appsmith.triggerEvent("onPref", { key: "sfPref_" + k.replace(/[^a-zA-Z0-9]/g, "_"), value: v });
+      mesBridge.triggerEvent("onPref", { key: "sfPref_" + k.replace(/[^a-zA-Z0-9]/g, "_"), value: v });
     },
   };
 })();
@@ -11389,7 +11389,7 @@ document.addEventListener("click", async (e) => {
 startPage((model) => {
   const cam0 = model && model.store && model.store.sfCam;
   S.camAt = cam0 && cam0.at ? cam0.at : 0;
-  appsmith.onModelChange((m) => watchCamera(m));
+  mesBridge.onModelChange((m) => watchCamera(m));
   if (!operator() || operator() === "harness") {
     $("#app").innerHTML = navBar("Shopfloor") + '<main class="tl-main"><div class="tl-banner bad">No signed-in operator. Sign in to ERPNext and open this page again.</div></main>';
     return;
@@ -11399,7 +11399,7 @@ startPage((model) => {
   S.pendingWo = ((model.query || {}).wo || "").trim();
   S.screen = S.ws || S.pendingWo ? "orders" : "station";
   if (S.pendingWo && !S.ws) S.ws = "_";
-  appsmith.onModelChange((m) => {
+  mesBridge.onModelChange((m) => {
     const w = (((m || {}).query || {}).wo || "").trim();
     if (w && w !== S.lastWo) { S.lastWo = w; S.pendingWo = w; S.screen = "orders"; loadJobs(); }
   });

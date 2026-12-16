@@ -1,6 +1,6 @@
 // Smoke test for the web MES (repos/mes_web): renders every page exactly as ERPNext serves it at /mes/<page>
-// (mes_web.render: the extracted AppSmith widget + mes-bridge.js + mes-ui.js) in headless Chromium, with ERPNext's
-// /api/method/* answered by mocks. No ERPNext or AppSmith needed. Fails on any uncaught JavaScript error.
+// (mes_web.render: the MES page widget + mes-bridge.js + mes-ui.js) in headless Chromium, with ERPNext's
+// /api/method/* answered by mocks. No ERPNext needed. Fails on any uncaught JavaScript error.
 //
 // Per page: [error] every call fails (each page's error path). Plant Dashboard also: [data] [no-oee] [machines]
 // [machines-old-engine] [detail], with the same samples and expected text as check_pages.js (samples.js).
@@ -40,9 +40,10 @@ function renderPage(slug) {
 function reply(mode, method) {
   const fail = { status: 417, body: { exception: 'frappe.exceptions.ValidationError: harness: ERPNext not reachable' } };
   if (mode !== 'error' && method === 'mes_sf_dashboard') return { status: 200, body: { message: SAMPLE } };
-  if (mode === 'data' && method === 'mes_oee_dashboard') return { status: 200, body: { message: OEE_SAMPLE } };
-  if ((mode === 'machines' || mode === 'detail') && method === 'mes_oee_board') return { status: 200, body: { message: BOARD_SAMPLE } };
-  if (mode === 'machines-old-engine' && method === 'mes_oee_board') return { status: 404, body: { exception: 'frappe.exceptions.ValidationError: Failed to get method for command mes_oee_board with mes_oee_board' } };
+  if (mode === 'data' && method === 'mes_oee.api.get_oee') return { status: 200, body: { message: OEE_SAMPLE } };
+  if ((mode === 'machines' || mode === 'detail') && method === 'mes_oee.api.get_oee_board') return { status: 200, body: { message: BOARD_SAMPLE } };
+  if (mode === 'machines-old-engine' && method === 'mes_oee.api.get_oee_board')
+    return { status: 404, body: { exc_type: 'DoesNotExistError', exception: 'frappe.exceptions.DoesNotExistError: mes_oee.api.get_oee_board' } };
   return fail;
 }
 
@@ -113,34 +114,34 @@ const SECRET_PATTERNS = [/Authorization/i, /api[_-]?secret/i, /api[_-]?key/i, /t
   {
     const { page, ctx, calls } = await open('work-orders', '', 'error');
     const blocked = await page.evaluate(() => new Promise((res) => {
-      appsmith.onModelChange((m) => { if (m.store.mesResp_blk1) res(m.store.mesResp_blk1); });
-      appsmith.triggerEvent('onCall', { id: 'blk1', path: '/api/method/frappe.client.get_list', body: {} });
+      mesBridge.onModelChange((m) => { if (m.store.mesResp_blk1) res(m.store.mesResp_blk1); });
+      mesBridge.triggerEvent('onCall', { id: 'blk1', path: '/api/method/frappe.client.get_list', body: {} });
     }));
     result(blocked.ok === false && /Blocked/.test(blocked.msg) && !calls.some((c) => c.method.startsWith('frappe.')),
       'bridge: non-MES path blocked in the browser', JSON.stringify(blocked));
 
     const body = await page.evaluate(() => new Promise((res) => {
-      appsmith.onModelChange((m) => { if (m.store.mesResp_ok1) res(m.store.mesResp_ok1); });
-      appsmith.triggerEvent('onCall', { id: 'ok1', path: '/api/method/mes_work_orders', body: { status: 'Open', n: 2 } });
+      mesBridge.onModelChange((m) => { if (m.store.mesResp_ok1) res(m.store.mesResp_ok1); });
+      mesBridge.triggerEvent('onCall', { id: 'ok1', path: '/api/method/mes_work_orders', body: { status: 'Open', n: 2 } });
     }));
     const last = calls[calls.length - 1];
     result(body.ok === false && body.status === 417 && last.body === '{"status":"Open","n":2}',
-      'bridge: JSON body sent, error reply shaped as AppSmith ({ok:false, data, status})', JSON.stringify(body).slice(0, 120));
+      'bridge: JSON body sent, error reply shaped as {ok:false, data, status}', JSON.stringify(body).slice(0, 120));
 
-    await page.evaluate(() => appsmith.triggerEvent('onPref', { key: 'sfPref_mes_operator_token', value: 'abc' }));
-    await page.evaluate(() => appsmith.triggerEvent('onPref', { key: 'notAPref', value: 'x' }));
+    await page.evaluate(() => mesBridge.triggerEvent('onPref', { key: 'sfPref_mes_operator_token', value: 'abc' }));
+    await page.evaluate(() => mesBridge.triggerEvent('onPref', { key: 'notAPref', value: 'x' }));
     const ls = await page.evaluate(() => [localStorage.getItem('mes-web:sfPref_mes_operator_token'), localStorage.getItem('mes-web:notAPref'),
-      appsmith.model.store.sfPref_mes_operator_token]);
+      mesBridge.model.store.sfPref_mes_operator_token]);
     result(ls[0] === '"abc"' && ls[1] === null && ls[2] === 'abc', 'bridge: onPref persists sfPref_* only', JSON.stringify(ls));
 
     const popup = ctx.waitForEvent('page', { timeout: 3000 }).catch(() => null);
-    await page.evaluate(() => appsmith.triggerEvent('onNavigate', { page: 'http://mes.test/desk/work-order/WO-1', params: {} }));
+    await page.evaluate(() => mesBridge.triggerEvent('onNavigate', { page: 'http://mes.test/desk/work-order/WO-1', params: {} }));
     const pop = await popup;
     result(!!pop && page.url().endsWith('/mes/work-orders'), 'bridge: http(s) onNavigate opens a new window', pop ? pop.url() : 'no popup');
 
-    await page.evaluate(() => appsmith.triggerEvent('onNavigate', { page: 'Work Order Detail', params: { name: 'MFG-WO-0001' } }));
+    await page.evaluate(() => mesBridge.triggerEvent('onNavigate', { page: 'Work Order Detail', params: { name: 'MFG-WO-0001' } }));
     await page.waitForURL(/work-order-detail/, { timeout: 5000 }).catch(() => {});
-    result(page.url() === ORIGIN + '/mes/work-order-detail?name=MFG-WO-0001', 'bridge: onNavigate maps the AppSmith page name to /mes/<slug>', page.url());
+    result(page.url() === ORIGIN + '/mes/work-order-detail?name=MFG-WO-0001', 'bridge: onNavigate maps the page name to /mes/<slug>', page.url());
     await ctx.close();
   }
   {
@@ -163,7 +164,7 @@ const SECRET_PATTERNS = [/Authorization/i, /api[_-]?secret/i, /api[_-]?key/i, /t
     await ctx.close();
   }
   {
-    // Camera: the scanner's result takes AppSmith's CamScan path (storeValue sfCam) into the Shopfloor widget.
+    // Camera: the scanner's result takes the camera-scan path (storeValue sfCam) into the Shopfloor widget.
     const { page, ctx, calls, errors } = await open('shopfloor', '', 'error');
     const hasBtn = await page.evaluate(() => !document.getElementById('mes-web-ui').shadowRoot.querySelector('.cam').hidden);
     const before = calls.length;
@@ -176,7 +177,7 @@ const SECRET_PATTERNS = [/Authorization/i, /api[_-]?secret/i, /api[_-]?key/i, /t
       'newCalls=' + JSON.stringify(after).slice(0, 200));
     const noCam = await (async () => { const o = await open('plant-dashboard', '', 'error'); const v = await o.page.evaluate(() =>
       document.getElementById('mes-web-ui').shadowRoot.querySelector('.cam').hidden); await o.ctx.close(); return v; })();
-    result(noCam === true, 'camera: no Camera scan button on pages without AppSmith CamScan');
+    result(noCam === true, 'camera: no Camera scan button on pages without a camera');
     await ctx.close();
   }
   await browser.close();

@@ -7,19 +7,14 @@
 #   Live ERPNext        http://localhost:8000            (comp_demo containers, erpnext-v16-integrations-demo)
 #   Simulator ERPNext   http://localhost:8010            (erpsim, sim/erpsim.py)
 #   Sim console         http://localhost:8010/sim-console
-#   Web MES on the sim  http://localhost:8010/mes/       (mes_web app on the simulator: the MES, no AppSmith)
+#   Web MES on the sim  http://localhost:8010/mes/       (mes_web app on the simulator: the MES)
 #   Lowdefy copilot     http://localhost:3011            (erpnext-copilot, Node on Windows, reads the live ERPNext)
 #
-# No AppSmith by default: Docker has ~2 GB here, and the web MES on 8010 replaces it. The AppSmith MES containers
-# (8081 live, 8082 sim) are stopped and the 8081 container is removed; their data volumes are kept.
-#
 # Options:
-#   -WithLiveAppSmith  keep / start the AppSmith MES on 8081 (needs ~600 MB more; start.ps1 creates it if missing).
-#   -KeepSimAppSmith   leave the simulator's AppSmith (8082) running.
 #   -RebuildSimImage   rebuild the simulator image even when it already has the web MES app.
 #   -SkipSim           no simulator.
 #   -SkipCopilot       do not start Lowdefy copilot.
-param([switch]$WithLiveAppSmith, [switch]$KeepSimAppSmith, [switch]$RebuildSimImage, [switch]$SkipSim, [switch]$SkipCopilot)
+param([switch]$RebuildSimImage, [switch]$SkipSim, [switch]$SkipCopilot)
 
 $ErrorActionPreference = "Continue"      # docker and python print progress on stderr; exit codes decide
 $repo = $PSScriptRoot
@@ -95,38 +90,10 @@ if ((Http "$liveUrl/api/method/ping") -eq "200") {
           "      cd C:\Users\Admin\ERPNext-Demo\erpnext-v16-integrations-demo ; powershell -ExecutionPolicy Bypass -File .\up.ps1")
 }
 
-# ---------------------------------------------------------------------------------------------------- 3. AppSmith
-$mesUrl = "http://localhost:8081"
-$mesLink = $mesUrl
-if ($WithLiveAppSmith) {
-    Title "3/6  Live MES in AppSmith (8081)"
-    if ((Http "$mesUrl/api/v1/health") -eq "200") {
-        Ok "already running"
-    } elseif (Container-Exists "mesbox-appsmith-1") {
-        docker start mesbox-appsmith-1 | Out-Null
-        if (Wait-Http "$mesUrl/api/v1/health" @("200") 10 "AppSmith on 8081 (1-3 min)") { Ok "started" }
-        else { Warn "AppSmith did not become healthy on 8081. Check: docker logs mesbox-appsmith-1" }
-    } else {
-        Write-Host "      creating the AppSmith MES with start.ps1 (asks for the ERPNext key the first time)"
-        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo "start.ps1")
-        if ($LASTEXITCODE -ne 0) { Warn "start.ps1 did not finish; run it on its own to see why" }
-    }
-    if (Container-Exists "mesbox-setup-1") {
-        $open = docker logs mesbox-setup-1 2>&1 | Select-String -Pattern '^\s*Open:\s+(\S+)' | Select-Object -Last 1
-        if ($open) { $mesLink = $open.Matches[0].Groups[1].Value }
-    }
-} else {
-    Title "3/6  AppSmith MES off (the web MES on 8010 replaces it)"
-    if (Container-Exists "mesbox-appsmith-1") {
-        docker rm -f mesbox-appsmith-1 | Out-Null       # the volume mesbox_appsmith_stacks is kept
-        Ok "removed the AppSmith container on 8081 (data volume kept; -WithLiveAppSmith brings it back)"
-    } else { Ok "AppSmith on 8081 is not running" }
-}
-
-# ---------------------------------------------------------------------------------------------------- 4. Simulator
+# ---------------------------------------------------------------------------------------------------- 3. Simulator
 $simUrl = "http://localhost:8010"
 if (-not $SkipSim) {
-    Title "4/6  Simulator ERPNext (8010) and the web MES (/mes)"
+    Title "3/5  Simulator ERPNext (8010) and the web MES (/mes)"
     # Where the simulator keeps its secrets and baseline (outside git).
     if (-not $env:ERPSIM_HOME) {
         foreach ($c in @("F:\ERPsessions\erpsim", "C:\Users\Admin\erpsim", (Join-Path $HOME "erpsim"))) {
@@ -139,11 +106,6 @@ if (-not $SkipSim) {
         Warn "the simulator image erpsim-bench:v16 is not on this PC; import the erpsim bundle first. Simulator skipped"
     } else {
         Ok "simulator home: $env:ERPSIM_HOME"
-
-        if (-not $KeepSimAppSmith) {
-            python sim/erpsim.py mes-down
-            if ($LASTEXITCODE -ne 0) { Warn "could not stop the simulator's AppSmith (8082)" }
-        }
 
         # The web MES needs the mes_web app inside the image.
         docker run --rm --entrypoint test erpsim-bench:v16 -f /home/frappe/frappe-bench/apps/mes_web/mes_web/hooks.py *> $null
@@ -199,11 +161,11 @@ if (-not $SkipSim) {
     }
 }
 
-# ---------------------------------------------------------------------------------------------------- 5. Copilot
+# ---------------------------------------------------------------------------------------------------- 4. Copilot
 $copilotDir = "C:\Users\Admin\ERPNext-Demo\erpnext-v16-integrations-demo\erpnext-copilot"
 $copilotUrl = "http://localhost:3011"
 if (-not $SkipCopilot) {
-    Title "5/6  Lowdefy copilot (3011, helper 4010)"
+    Title "4/5  Lowdefy copilot (3011, helper 4010)"
     if (-not (Test-Path (Join-Path $copilotDir "start.ps1"))) {
         Warn "erpnext-copilot not found at $copilotDir; copilot skipped"
     } elseif (-not (Get-Command node -ErrorAction SilentlyContinue)) {
@@ -220,20 +182,16 @@ if (-not $SkipCopilot) {
     }
 }
 
-# ---------------------------------------------------------------------------------------------------- 6. Final check
-Title "6/6  Final check"
+# ---------------------------------------------------------------------------------------------------- 5. Final check
+Title "5/5  Final check"
 $rows = @(
     @{ n = "Live ERPNext";              u = "$liveUrl/app";     c = "$liveUrl/api/method/ping"; w = @("200") }
 )
-if ($WithLiveAppSmith) { $rows += @{ n = "Live MES (AppSmith)"; u = $mesLink; c = "$mesUrl/api/v1/health"; w = @("200") } }
 if (-not $SkipSim) {
     $rows += @{ n = "Simulator ERPNext";      u = "$simUrl/app";            c = "$simUrl/api/method/ping";      w = @("200") }
     $rows += @{ n = "Simulator console";      u = "$simUrl/sim-console";    c = "$simUrl/sim-console";          w = @("200", "301", "302") }
     $rows += @{ n = "Web MES (on simulator)"; u = "$simUrl/mes/work-orders"; c = "$simUrl/mes/work-orders";  w = @("302") }
     $rows += @{ n = "Web MES Plant Dashboard"; u = "$simUrl/mes/plant-dashboard"; c = "$simUrl/mes/plant-dashboard"; w = @("302") }
-    if ($KeepSimAppSmith) {
-        $rows += @{ n = "Sim MES (AppSmith)"; u = "http://localhost:8082";  c = "http://localhost:8082/api/v1/health"; w = @("200") }
-    }
 }
 if (-not $SkipCopilot) {
     $rows += @{ n = "Lowdefy copilot";        u = $copilotUrl;                    c = $copilotUrl;                    w = @("200", "301", "302", "307", "308") }
@@ -259,7 +217,6 @@ foreach ($r in $rows) {
 }
 Write-Host ""
 Write-Host "  Sign-ins (passwords are kept in these files, never printed):"
-if ($WithLiveAppSmith) { Write-Host "    Live MES (AppSmith):  MES_ADMIN_EMAIL / MES_ADMIN_PASSWORD in $repo\.env" }
 if (-not $SkipSim) {
     Write-Host "    Simulator ERPNext:    Administrator / ERPSIM_ADMIN_PASSWORD in $env:ERPSIM_HOME\secrets\erpsim.env"
     Write-Host "    Web MES:              MES_ADMIN_EMAIL / MES_ADMIN_PASSWORD in $simEnv"

@@ -1,7 +1,7 @@
 """/mes and /mes/<page>: one MES page, for a signed-in ERPNext user with an MES role.
 
-The page is the AppSmith widget unchanged (mes_web/pages/, extracted from the export) plus mes-bridge.js, composed by
-mes_web.render. Its calls go to /api/method/mes_* on this same ERPNext with the user's session cookie and CSRF token,
+The page is the page widget (mes_web/pages/) plus mes-bridge.js, composed by mes_web.render. Its calls go to
+/api/method/mes_* on this same ERPNext with the user's session cookie and CSRF token,
 so they run as that user and the mes_* Server Scripts check that user's roles. No API key or secret is used.
 """
 import ast
@@ -15,7 +15,7 @@ from mes_web import render
 no_cache = 1
 sitemap = 0
 
-# Work Orders, as in AppSmith (its first page). The Plant Dashboard is a wall display with no page menu, so opening
+# Work Orders, the MES's first page. The Plant Dashboard is a wall display with no page menu, so opening
 # /mes there left people with only the station tiles and no way to the other pages.
 DEFAULT_PAGE = "work-orders"
 # Who may open the pages: the roles the MES server scripts accept (planning: Manufacturing *; shopfloor also

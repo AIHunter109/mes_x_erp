@@ -6,7 +6,7 @@ import frappe
 from erpsim_session.guard import assert_simulation_site
 
 ROLE = "Simulation Manager"
-SIM_API_USER = "appsmith-mes-sim@local.test"
+SIM_API_USER = "mes-box-sim@local.test"
 
 
 def before_install():

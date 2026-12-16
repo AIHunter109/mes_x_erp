@@ -1,6 +1,6 @@
-"""Compose one web MES page: the AppSmith widget's HTML/CSS/JS (unchanged, from mes_web/pages/) plus the bridge.
+"""Compose one web MES page: the page widget's HTML/CSS/JS (from mes_web/pages/) plus the bridge.
 
-Pure Python with no Frappe import, so the Playwright tests (legacy/appsmith/tools/check_web_pages.js) render exactly what
+Pure Python with no Frappe import, so the Playwright tests (tools/check_web_pages.js) render exactly what
 ERPNext serves:  python -m mes_web.render <slug> '<config json>'  (run from repos/mes_web).
 """
 import html
@@ -12,8 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 PAGES_DIR = HERE / "pages"
 WEB_DIR = HERE / "web"
 
-# Strings in the export that name the ERPNext and plant it was built against (the same list mesbox.app_replacements
-# rewrites when it imports the app into AppSmith).
+# Strings that name the ERPNext and plant a page was built against; replacements() rewrites them to this site.
 EXPORT_DESK = "http://localhost:8000/desk/"
 EXPORT_PUBLIC = "http://localhost:8000"
 EXPORT_PLANT = "P1 Shah Alam Plant"
@@ -34,7 +33,7 @@ def page_by_slug(slug):
 
 
 def replacements(origin, desk_path="/desk/", plant=None, company=None, brand=None):
-    """(old, new) pairs, as mesbox.app_replacements: ERPNext links point at this same ERPNext (the page's origin)."""
+    """(old, new) pairs: ERPNext links point at this same ERPNext (the page's origin)."""
     pairs = [(EXPORT_DESK, origin.rstrip("/") + desk_path), (EXPORT_PUBLIC, origin.rstrip("/"))]
     if plant and plant != EXPORT_PLANT:
         p = html.escape(plant, quote=True)

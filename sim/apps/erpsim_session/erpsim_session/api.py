@@ -1,6 +1,6 @@
 """Whitelisted session API on the erpsim site: POST /api/method/erpsim_session.api.<method>.
 
-Auth: `Authorization: token KEY:SECRET` of the sim API user (appsmith-mes-sim@local.test) or any user with
+Auth: `Authorization: token KEY:SECRET` of the sim API user (mes-box-sim@local.test) or any user with
 System Manager / Simulation Manager. Every call first checks that the site is the simulation site.
 
   options()                                         Workstations and eligible Work Orders on this site

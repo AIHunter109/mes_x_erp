@@ -9,7 +9,9 @@ import frappe
 from frappe.utils.password import update_password
 
 LIVE_DB = "_3b87344c91a8f6dd"
-SOURCE_API_USER = "appsmith-mes@local.test"
+# The MES API user's roles (box/setup/mes_schema.py API_USER_ROLES; this script runs inside the bench container,
+# so the list is repeated here). ensure_sim_api_role() adds Simulation Manager afterwards.
+API_USER_ROLES = ["Manufacturing User", "Manufacturing Manager", "Stock User", "MES Batch Reader"]
 BANNER = ('<div style="background:#b91c1c;color:#fff;padding:6px 12px;font-weight:700;text-align:center">'
           "SIMULATION ENVIRONMENT &mdash; sim.localhost:8010 &mdash; disposable data, reset at any time. "
           "This is not the live demo.</div>")
@@ -44,12 +46,12 @@ for doctype in ("System Settings", "Website Settings"):
 # 3. Sim-only Administrator password.
 update_password("Administrator", os.environ["ERPSIM_ADMIN_PASSWORD"])
 
-# 4. Sim-only API user with the same roles as the live Appsmith API user.
-roles = frappe.get_all("Has Role", filters={"parent": SOURCE_API_USER, "parenttype": "User"}, pluck="role")
+# 4. Sim-only API user with the MES API user's roles.
+roles = API_USER_ROLES
 if frappe.db.exists("User", api_user):
     user = frappe.get_doc("User", api_user)
 else:
-    user = frappe.get_doc({"doctype": "User", "email": api_user, "first_name": "Appsmith MES", "last_name": "SIM",
+    user = frappe.get_doc({"doctype": "User", "email": api_user, "first_name": "MES API", "last_name": "SIM",
                            "user_type": "System User", "send_welcome_email": 0, "enabled": 1})
     user.insert(ignore_permissions=True)
 user.set("roles", [])

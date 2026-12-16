@@ -2,7 +2,7 @@
 // The page never talks to ERPNext itself. It raises the bridge event "onCall" with
 // {id, method, path, body}; mes-bridge.js turns that into POST /api/method/<method> with the
 // signed-in user's session cookie and CSRF token, and stores "mesResp_<id>", which flows back in
-// through the model (appsmith.model.store).
+// through the model (mesBridge.model.store).
 const MES = (() => {
   const pending = {};
   const handled = new Set();
@@ -65,7 +65,7 @@ const MES = (() => {
     return new Promise((resolve, reject) => {
       const id = uid();
       pending[id] = { resolve, reject };
-      appsmith.triggerEvent("onCall", { id: id, method: method, path: path, body: body || {} });
+      mesBridge.triggerEvent("onCall", { id: id, method: method, path: path, body: body || {} });
       setTimeout(() => {
         if (pending[id]) {
           delete pending[id];
@@ -98,7 +98,7 @@ const MES = (() => {
   }
 
   function navigate(page, params) {
-    appsmith.triggerEvent("onNavigate", { page: page, params: params || {} });
+    mesBridge.triggerEvent("onNavigate", { page: page, params: params || {} });
   }
 
   function deskUrl(doctype, name) {
@@ -225,7 +225,7 @@ document.addEventListener("click", (e) => {
   const ext = e.target.closest && e.target.closest("a[href^='http']");
   if (ext) {
     e.preventDefault();
-    appsmith.triggerEvent("onNavigate", { page: ext.getAttribute("href"), params: {} });
+    mesBridge.triggerEvent("onNavigate", { page: ext.getAttribute("href"), params: {} });
     return;
   }
   const a = e.target.closest && e.target.closest("[data-nav]");
@@ -237,14 +237,14 @@ document.addEventListener("click", (e) => {
 
 function startPage(init) {
   let started = false;
-  appsmith.onModelChange((model) => {
+  mesBridge.onModelChange((model) => {
     MES.deliver(model);
   });
-  appsmith.onReady(() => {
-    MES.deliver(appsmith.model);
+  mesBridge.onReady(() => {
+    MES.deliver(mesBridge.model);
     if (!started) {
       started = true;
-      init(appsmith.model || {});
+      init(mesBridge.model || {});
     }
   });
 }
@@ -383,7 +383,7 @@ startPage((model) => {
   S.wo = ((model.query || {}).wo || "").trim();
   load();
   // navigateTo() to this same page with another ?wo= does not reload the widget: follow the URL param
-  appsmith.onModelChange((m) => {
+  mesBridge.onModelChange((m) => {
     const w = (((m || {}).query || {}).wo || "").trim();
     if (w && w !== S.wo) { S.wo = w; load(); }
   });

@@ -1,22 +1,23 @@
-// mes-bridge.js: the `appsmith` object the MES page widgets expect, without AppSmith.
+// mes-bridge.js: the `mesBridge` object the MES page widgets use.
 //
-// Each MES page is an AppSmith custom widget (plain HTML/CSS/JS, extracted unchanged from legacy/appsmith/app/MES_TEST.json
-// by legacy/appsmith/tools/extract_pages.py). Inside AppSmith the widget talks to the page through a small bridge:
-//   appsmith.model        { store, query, user }   store = AppSmith storeValue()s, query = URL params, user = email
-//   appsmith.onReady(cb), appsmith.onModelChange(cb)
-//   appsmith.triggerEvent("onCall", {id, path, body})   the page's REST query runs POST path with body against
+// Each MES page is a plain HTML/CSS/JS widget (repos/mes_web/mes_web/pages/). It talks to the page through a small
+// bridge:
+//   mesBridge.model        { store, query, user }   store = storeValue()s, query = URL params, user = email
+//   mesBridge.onReady(cb), mesBridge.onModelChange(cb)
+//   mesBridge.triggerEvent("onCall", {id, path, body})   the page's REST query runs POST path with body against
 //                                                       ERPNext, then storeValue("mesResp_" + id, {ok, data | msg})
-//   appsmith.triggerEvent("onNavigate", {page, params}) navigateTo (an http(s) URL opens a new window)
-//   appsmith.triggerEvent("onPref", {key, value})       persistent storeValue for sfPref_* keys
-// This file provides the same contract on a page served by ERPNext (/mes/<page>). Calls go to the same ERPNext with
-// the signed-in user's session cookie and CSRF token; no API key or secret ever reaches the browser.
+//   mesBridge.triggerEvent("onNavigate", {page, params}) navigateTo (an http(s) URL opens a new window)
+//   mesBridge.triggerEvent("onPref", {key, value})       persistent storeValue for sfPref_* keys
+// The page is served by ERPNext (/mes/<page>). Calls go to the same ERPNext with the signed-in user's session cookie
+// and CSRF token; no API key or secret ever reaches the browser.
 (function () {
   "use strict";
   const CFG = window.__MES_WEB__ || {};
-  const CALL_RE = /^\/api\/method\/mes_[a-z_]+$/;          // the onCall allowlist of the AppSmith pages
-  const PREF_RE = /^sfPref_[A-Za-z0-9_]+$/;                // the onPref allowlist of the AppSmith pages
+  const CALL_RE = /^\/api\/method\/mes_[a-z_]+$/;          // the onCall allowlist of the MES pages
+  const OEE_CALL_RE = /^\/api\/method\/mes_oee\.api\.(get_oee|get_oee_board)$/;
+  const PREF_RE = /^sfPref_[A-Za-z0-9_]+$/;                // the onPref allowlist of the MES pages
   const PREF_NS = "mes-web:";                              // localStorage namespace for persisted prefs
-  const KEEP_REPLIES = 60;                                 // replies kept in the store (AppSmith kept them all)
+  const KEEP_REPLIES = 60;                                 // replies kept in the store
   const events = new Set(CFG.events || ["onCall", "onNavigate", "onPref"]);
   const listeners = [];
   const replies = [];
@@ -50,7 +51,7 @@
   const model = { store: loadPrefs(), query: parseQuery(), user: CFG.user || "" };
 
   function notify() {
-    // AppSmith hands the widget a fresh model object on every change; listeners read model.store.
+    // The widget gets a fresh model object on every change; listeners read model.store.
     for (const cb of listeners.slice()) {
       try { cb(model); } catch (e) { setTimeout(() => { throw e; }, 0); }
     }
@@ -82,7 +83,8 @@
 
   async function call(id, path, body) {
     const key = "mesResp_" + id;
-    if (!CALL_RE.test(String(path || ""))) {
+    const callPath = String(path || "");
+    if (!CALL_RE.test(callPath) && !OEE_CALL_RE.test(callPath)) {
       remember(key);
       return store(key, { ok: false, data: null, msg: "Blocked: only MES API methods may be called" });
     }
@@ -101,7 +103,7 @@
       });
       const text = await res.text();
       let data = text;
-      try { data = text ? JSON.parse(text) : null; } catch (e) { /* keep the text, as AppSmith does */ }
+      try { data = text ? JSON.parse(text) : null; } catch (e) { /* keep the text */ }
       if (res.ok) {
         reply = { ok: true, data: data };
       } else {
@@ -157,8 +159,12 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(whenReady, 0));
   else setTimeout(whenReady, 0);
 
-  window.appsmith = {
+  window.mesBridge = {
     model: model,
+    // Also the camera-scan path the Shopfloor widget reads (storeValue sfCam {code, at}): store / navigate / config.
+    store: store,
+    navigate: navigate,
+    config: CFG,
     get mode() { return "VIEW"; },
     onReady(cb) { if (ready) setTimeout(cb, 0); else readyQueue.push(cb); },
     onModelChange(cb) { listeners.push(cb); return () => { const i = listeners.indexOf(cb); if (i >= 0) listeners.splice(i, 1); }; },
@@ -172,6 +178,4 @@
       if (name === "onPref") return pref(args.key, args.value);
     },
   };
-  // Used by mes-camera.js: the same path AppSmith's CamScan.onCodeDetected took (storeValue sfCam {code, at}).
-  window.MESBridge = { store: store, model: model, navigate: navigate, config: CFG };
 })();

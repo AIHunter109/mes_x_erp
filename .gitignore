@@ -1,12 +1,9 @@
 .claude/settings.local.json
-# MES in a box: local settings hold the ERPNext API key and the AppSmith admin password.
+# MES in a box: local settings hold the ERPNext API key and the admin password.
 .env
 box/setup/.state/
 __pycache__/
 # Node modules for the Playwright web-MES tests; local only
 node_modules/
-# AppSmith runtime state, if anyone still has it locally
-appsmith-data/
 # Word lock files (open documents)
 ~$*
-mes-web-go.log

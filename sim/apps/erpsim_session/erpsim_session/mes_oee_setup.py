@@ -87,9 +87,9 @@ def admin_api_key() -> dict:
 
 
 def ensure_mes_admin(email: str = "sim.supervisor@example.com") -> str:
-    """The sim MES's AppSmith admin must also be an ERPNext user with shopfloor rights (the shopfloor pages act as the
-    AppSmith login). AppSmith refuses emails whose domain has no real top-level domain (e.g. @local.test), so the sim
-    gets its own supervisor at the reserved example.com domain. Sim only; idempotent."""
+    """The sim MES admin must also be an ERPNext user with shopfloor rights (the web MES signs in with ERPNext
+    itself). The admin sits at the reserved example.com domain (@local.test has no real top-level domain).
+    Sim only; idempotent."""
     assert_simulation_site()
     roles = ["Manufacturing Manager", "Manufacturing User"]
     if frappe.db.exists("User", email):

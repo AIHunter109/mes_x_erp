@@ -245,7 +245,7 @@ DOCTYPES += [
             f("user", "Link", options="User", reqd=1, in_list_view=1, in_standard_filter=1),
             f("employee", "Link", options="Employee", reqd=1, in_list_view=1, in_standard_filter=1),
             f("employee_name", "Data"),
-            f("station_user", "Data", "Station (Appsmith) User"),
+            f("station_user", "Data", "Station User"),
             f("col1", "Column Break"),
             f("issued_on", "Datetime", in_list_view=1),
             f("expires_on", "Datetime", in_list_view=1),
