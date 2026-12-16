@@ -277,7 +277,7 @@ Downtime Entries.
   `mes_sf_progress.py`, `mes_work_order_action.py`, `mes_sf_admin.py`, `mes_sf_dashboard.py`
 - `repos/mes_oee/mes_oee/engine/` (`calc.py`, `spc.py`, `service.py`, `plant.py`), `api.py`, `board.py`
 - new `repos/mes_ops/`
-- `appsmith/app/MES_TEST.json`, `appsmith/tools/plant_dashboard.js`, `appsmith/tools/check_pages.js`
+- `appsmith/app/MES_TEST.json`, `tools/plant_dashboard.js`, `tools/check_pages.js`
 - `sim/apps/erpsim_session/erpsim_session/` (`machine.py`, `generator.py`, `generator_rules.py`, `oee_insights.py`)
 
 ## 6. References

@@ -4,7 +4,7 @@
 > `powershell -ExecutionPolicy Bypass -File .\setup-all.ps1`. Step by step and links: [docs/SETUP-ALL.md](docs/SETUP-ALL.md).
 
 A shop-floor MES for **ERPNext v16**: work orders, production planning, schedule board, capacity,
-workstation queues, shopfloor scanning, machine issues and a plant dashboard. It runs in AppSmith and
+workstation queues, shopfloor scanning, machine issues and a plant dashboard. It runs in MES and
 connects to any ERPNext v16 site with an API key.
 
 You clone this repository, answer four questions, and it installs itself on your ERPNext and opens the MES.
@@ -18,7 +18,7 @@ You clone this repository, answer four questions, and it installs itself on your
 | 1 | Prepare ERPNext (below) | 5 min, once |
 | 2 | Clone this repository | 1 min |
 | 3 | Run the start script and answer the questions | 1 min |
-| 4 | Wait while it downloads AppSmith and sets everything up | 5–10 min the first time |
+| 4 | Wait while it downloads MES and sets everything up | 5–10 min the first time |
 | 5 | Open the link it prints and sign in | done |
 
 ---
@@ -108,11 +108,7 @@ doesn't ask again.
 
 ## 4. Wait for setup
 
-The first start downloads AppSmith (about 2.5 GB) and starts it. That takes **5–10 minutes**,
-depending on your internet. The script waits for AppSmith's health check, then shows the setup log:
-
 ```
-Waiting for AppSmith to report healthy (1 to 3 minutes on a first start) ........ healthy after 113s
 == Connecting to ERPNext at http://host.docker.internal:8000
 ok    signed in as you@company.com; Frappe 16.x, ERPNext 16.x
 == Reading the plant from ERPNext
@@ -123,28 +119,22 @@ ok    plant floor: Main Floor
 added DocType MES Material Scan
 ...
 ok    server scripts: 23 added, 0 updated, 0 unchanged
-== Calling the MES API with the key AppSmith will use
+== Calling the MES API with the key MES will use
 ok    mes_work_orders
 ...
-== Setting up the MES app in AppSmith (http://localhost:8081)
+== Setting up the MES app
 added app MES (9 pages)
 ok    published
 
 ========================================================================
 MES in a box is ready
-  AppSmith:  healthy (http://localhost:8081)
   MES app:   http://localhost:8081/applications/<id>/pages/<id>
   Sign in:   you@company.com (password from .env)
 ========================================================================
 ```
 
-Open the **MES app** link. Every later run of the start script checks AppSmith's health again and
+Open the **MES app** link. Every later run of the start script checks health again and
 prints the same summary, so it's also the quickest way to find the link.
-
-If AppSmith doesn't report healthy within 10 minutes, the script stops and tells you to run
-`docker compose logs appsmith`. If it stops with `SETUP STOPPED: ...`, the message says what to fix. Fix it, then run the start
-script again. Running it again is always safe. See [Troubleshooting](#troubleshooting).
-
 ---
 
 ## 5. Use the MES
@@ -181,7 +171,7 @@ Each person has one account: an ERPNext user. Their MES login uses the same emai
 ERPNext roles decide what they can do in the MES. The MES checks those roles again on every action.
 
 - **The admin** (`MES_ADMIN_EMAIL`) is one account for both systems. Setup gives it every ERPNext role, makes it
-  the AppSmith admin, and sets its ERPNext password to `MES_ADMIN_PASSWORD`.
+  the admin, and sets its ERPNext password to `MES_ADMIN_PASSWORD`.
 - **Sample users** (when `MES_SAMPLE_PASSWORD` is set): `mes.operator@example.com` (Manufacturing User),
   `mes.supervisor@example.com` (Manufacturing Manager) and `mes.maintenance@example.com` (Maintenance User).
   Setup creates them on both systems.
@@ -193,8 +183,7 @@ To add a real person:
    - **Manufacturing Manager**: supervisors;
    - **Maintenance User / Manager**: machine issues.
 2. In the MES, click **Share** (top right) and invite them by the **same email** as their ERPNext user, then
-   have them set the same password they use for ERPNext. AppSmith's free edition cannot sign people in through
-   ERPNext (that is a paid AppSmith feature), so the two passwords are kept the same by hand.
+   have them set the same password they use for ERPNext. 
 
 To make the admin and sample users agree again after a password change: `docker compose run --rm setup accounts`.
 
@@ -254,7 +243,7 @@ Remove the MES from this computer:
 docker compose down -v
 ```
 
-This deletes the AppSmith data and logins on this computer. ERPNext and its data are not touched.
+ERPNext and its data are not touched.
 The MES scripts and DocTypes stay on the ERPNext site.
 
 ---
@@ -267,7 +256,7 @@ The start script fills in the first five. Everything else is optional.
 |---|---|
 | `ERPNEXT_URL` | ERPNext address as your browser opens it |
 | `ERPNEXT_API_KEY`, `ERPNEXT_API_SECRET` | Admin API key, used to install |
-| `MES_ADMIN_EMAIL`, `MES_ADMIN_PASSWORD` | The one admin login for both ERPNext and the MES: every ERPNext role, AppSmith admin |
+| `MES_ADMIN_EMAIL`, `MES_ADMIN_PASSWORD` | The one admin login for both ERPNext and the MES: every ERPNext role, admin |
 | `MES_SAMPLE_PASSWORD` | Optional. Adds the sample users `mes.operator@`, `mes.supervisor@` and `mes.maintenance@example.com` to both |
 | `MES_PORT` | Port of the MES on this computer (default `8081`) |
 | `MES_COMPANY`, `MES_PLANT_FLOOR` | Which company and plant floor to run. Blank: setup picks the only one, or asks you to choose. |
@@ -297,10 +286,8 @@ After changing `.env`, run the start script again.
 | `may not write Server Scripts` | Give the key's user the **Script Manager** and **System Manager** roles, or use the Administrator's key. |
 | `Several Plant Floors found` / `Set MES_WH_...` | Copy the name it lists into `.env` (`MES_PLANT_FLOOR`, `MES_WH_STORES`, ...) and start again. |
 | `no Workstation has Plant Floor = ...` (warning) | In ERPNext, set the Plant Floor on your Workstations. Otherwise the boards are empty. |
-| `AppSmith already has an admin` | `.env` has a different login from the one created on the first start. Put the original back, or run `docker compose down -v` to start fresh. |
+| `admin already existed` | `.env` has a different login from the one created on the first start. Put the original back, or run `docker compose down -v` to start fresh. |
 | Shopfloor says "not an active ERPNext user" or "no shopfloor role" | Sign in to the MES with an email that is an ERPNext user with a Manufacturing or Maintenance role. |
-| "Host not allowed." in the app | Run `docker compose exec appsmith grep host.docker.internal /etc/hosts`. It must show one IPv4 line. If not, fix `HOST_GATEWAY_IP` in `.env`. |
-| Every page says `Failed to get method for command mes_... with 'mes_...'`, or "The MES is not installed on this ERPNext site" | The MES Server Scripts are not on the ERPNext site the app calls. This happens when `legacy/appsmith/app/MES_TEST.json` is imported into AppSmith by hand. Run the start script instead: it installs the scripts, checks that every one is registered, and imports the app. If you set up AppSmith yourself, delete the hand-imported app first. If the ERPNext site was reset or replaced, run the start script again. |
 | Only the OEE card says `mes_oee_dashboard` is missing | Expected without the optional `mes_oee` app. See the OEE note under "Use the MES". |
 | Page looks blank for a moment | The first load after a start takes a few seconds. Refresh once. |
 
@@ -317,19 +304,15 @@ docker compose logs setup
 | Part | Where |
 |---|---|
 | Start scripts | `start.ps1`, `start.sh` |
-| Containers | `docker-compose.yml`: AppSmith `appsmith-ce:v2.7.2`, pinned by digest, plus the setup job |
-| The archived MES app export (9 pages) | `legacy/appsmith/app/MES_TEST.json` |
+| Containers | `docker-compose.yml`: , pinned by digest, plus the setup job |
 | ERPNext server scripts (23 `mes_*` APIs) | `box/erpnext/server_scripts/`, with their origin in `box/erpnext/SOURCE.md` |
 | MES DocTypes, custom fields and roles | `box/setup/mes_schema.py` |
 | Setup program | `box/setup/mesbox.py` (Python standard library only) |
 
-Nothing has to be copied from another computer. The only download is the public AppSmith image.
 
 **Supported:** ERPNext and Frappe **v16**. Other versions are untested.
 
 ### Other folders (not needed to run the MES)
 
-- `appsmith/`: the developer AppSmith setup, with data stored on the host, plus page tests. Don't
-  install from there: importing `MES_TEST.json` by hand leaves ERPNext without the MES scripts.
 - `repos/mes_oee/`: the OEE engine. The app doesn't use it yet.
 - `sim/`: a disposable ERPNext copy used for testing. It needs a locally built image.

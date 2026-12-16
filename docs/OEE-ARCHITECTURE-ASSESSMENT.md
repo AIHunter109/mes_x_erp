@@ -169,7 +169,7 @@ record; a scan of a serial resolves to its Production Run → Work Order.
 cd repos/mes_oee
 python3 -m unittest discover -s tests -v      # engine (35) + ERPNext adapter + API with frappe mocked
 python3 -m mes_oee.engine.demo                 # all 5 scenarios x 3 machines, all 3 products
-cd ../.. && node appsmith/tools/check_pages.js appsmith/app/MES_TEST.json /tmp/shots
+cd ../.. && node tools/check_pages.js appsmith/app/MES_TEST.json /tmp/shots
 ```
 
 ## 8. Frappe app and dashboard integration (built 2026-12-01)
@@ -183,7 +183,7 @@ cd ../.. && node appsmith/tools/check_pages.js appsmith/app/MES_TEST.json /tmp/s
 | ERPNext → engine adapter, framework-free | `mes_oee/plant.py` |
 | Whitelisted `mes_oee.api.get_oee`, `mes_oee.api.get_workstation_oee` | `mes_oee/api.py` |
 | API Server Script `mes_oee_dashboard` (bridge for AppSmith), created on install/migrate | `mes_oee/server_scripts/`, `mes_oee/install.py` |
-| Plant Dashboard widget source + export writer | `appsmith/tools/plant_dashboard.js`, `update_plant_dashboard.py` |
+| Plant Dashboard widget source + export writer | `tools/plant_dashboard.js`, `update_plant_dashboard.py` |
 
 Not built from section 5: `OEE Machine`, `OEE Shift`, `Production Run`, `Machine Event`,
 `OEE Summary`, and the `sim_command` / `record_event` / `get_consistency` /

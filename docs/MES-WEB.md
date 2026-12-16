@@ -34,7 +34,7 @@ zero extra memory.
 
 | Part | Where | What |
 |---|---|---|
-| Extraction | `legacy/appsmith/tools/extract_pages.py` | Writes each page's widget HTML/CSS/JS unchanged to `repos/mes_web/mes_web/pages/<slug>.{html,css,js}` plus `pages.json` (name, slug, events, allowlist flag, camera flag, export sha256). `--check` fails when stale. The archived export stays the single source; never edit the extracted files. |
+| Extraction | `legacy/tools/extract_pages.py` | Writes each page's widget HTML/CSS/JS unchanged to `repos/mes_web/mes_web/pages/<slug>.{html,css,js}` plus `pages.json` (name, slug, events, allowlist flag, camera flag, export sha256). `--check` fails when stale. The archived export stays the single source; never edit the extracted files. |
 | Frappe app `mes_web` | `repos/mes_web` | Route rules `/mes` → `/mes/work-orders` (as AppSmith; the Plant Dashboard has no page menu) and `/mes/<page>` → `www/mes_page.py`. Signed out → 302 to `/login?redirect-to=…`; signed in without an MES role → 403; unknown page → 404. No DocTypes, no document hooks. |
 | Page | `mes_web/render.py` | One HTML document: widget CSS, widget HTML, `window.__MES_WEB__` (user, full name, CSRF token, page list), `mes-bridge.js`, `mes-ui.js`, widget JS. Same order as AppSmith's widget frame. |
 | Bridge | `mes_web/web/mes-bridge.js` | The `appsmith` object: `model.store` (memory; `sfPref_*` persisted in `localStorage` as `mes-web:sfPref_*`), `model.query` (URL), `model.user` (ERPNext session user), `onReady`, `onModelChange`, `triggerEvent`. `onCall` → `fetch` POST JSON with `X-Frappe-CSRF-Token` and the session cookie → `store['mesResp_' + id] = {ok, data}` or `{ok:false, data, status, msg}` (AppSmith's shape). Keeps the last 60 replies. A 401/403 session-expired reply shows a sign-in banner. |
@@ -98,14 +98,14 @@ the API user. To show it, give Maintenance User read on those DocTypes (Role Per
 
 ## 6. Tests
 
-- `node legacy/appsmith/tools/check_web_pages.js [shots]`: every page exactly as served, mocked ERPNext. Plant Dashboard in 6
+- `node legacy/tools/check_web_pages.js [shots]`: every page exactly as served, mocked ERPNext. Plant Dashboard in 6
   modes with the same samples and expected text as `check_pages.js` (`samples.js`). Plus: POST + JSON + CSRF + cookie
   and no `Authorization` header; non-`mes_` path blocked in the browser; `onNavigate` to `/mes/<slug>?params` and http(s)
   in a new window; widget page menu; `onPref` persistence; session-expired banner; camera → `handleScan`; no camera
   button elsewhere; no API key/secret/`localhost:8000` in any page. 23 checks, all pass.
-- `node legacy/appsmith/tools/check_pages.js legacy/appsmith/app/MES_TEST.json`: the archived AppSmith export (14 checks, all pass; the
+- `node legacy/tools/check_pages.js legacy/appsmith/app/MES_TEST.json`: the archived AppSmith export (14 checks, all pass; the
   Quality caption expectation was updated to the text the export has had since the OEE fix).
-- `node legacy/appsmith/tools/check_web_live.js <url> <email> <password> [shots] [--expect-oee]`: live, through the real
+- `node legacy/tools/check_web_live.js <url> <email> <password> [shots] [--expect-oee]`: live, through the real
   ERPNext login; every page loads, no JS error, no bad call, no secret.
 - Done here on a clean Frappe 16.63.1 / ERPNext 16.62.0 + `mes_web` + `mes_oee` (docker compose, test data seeded):
   `mesbox.py web` installed 23 scripts and the logins; all 9 pages passed for `sim.supervisor`, `mes.operator` and

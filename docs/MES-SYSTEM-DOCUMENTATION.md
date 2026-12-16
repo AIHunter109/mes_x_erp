@@ -698,7 +698,7 @@ them. Either attach them to a page or delete the files, so that sites do not car
 
 ### 9.16 Testing coverage (medium)
 - The installer's smoke test calls four endpoints. Nothing exercises the full shopfloor flow automatically.
-- Page checks (`appsmith/tools/check_pages.js`) need a browser and are run by hand.
+- Page checks (`tools/check_pages.js`) need a browser and are run by hand.
 - The simulator has live tests run through `sim/simsession.py` (for example `generator-test`, `oee-test` and
   `mes-oee-test`). They need Docker and the simulator stack.
 - `mes_oee` engine tests are good (see 9.8 for the failing API tests).

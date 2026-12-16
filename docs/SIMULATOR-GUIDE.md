@@ -324,7 +324,7 @@ path, or `CHROME_PATH`):
 node sim/tools/console_check.js F:/ERPsessions/erpsim/secrets/sim-api.env F:/ERPsessions/erpsim/evidence/console-shots
 ```
 ```powershell
-node legacy/appsmith/tools/check_pages.js
+node legacy/tools/check_pages.js
 ```
 
 - `console_check.js` drives the sim console like an operator, without reloading the page: create, start, steps,
