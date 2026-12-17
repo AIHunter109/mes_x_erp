@@ -66,6 +66,7 @@ const EXPECT = {
   data: ['70.4%', '80%', '90%', '97.8%', 'Availability × Performance × Quality', 'Operating time ÷ planned production time',
     'Ideal cycle time × units made ÷ operating time', '2 h of ideal output in 2.3 h running', 'Good units ÷', 'Performance excludes P1-RHD-01', 'Complete'],
   'no-oee': ['OEE engine not reachable', 'Complete', 'P1-DRL-01', 'Availability × Performance × Quality'],
+  'old-script': ['OEE engine not reachable', 'Complete', 'P1-DRL-01', 'Machine down time'],
   machines: ['Machines', 'P1-DRL-01', '42m · Running', '73%', 'A 90% · P 90% · Q 90%', 'MFG-WO-1 · Drilling', 'Machine malfunction',
     'P over 100 %: check data', 'No data', 'parts per hour', 'Plant today: OEE 65.6%'],
   'machines-old-engine': ['older than this page'],

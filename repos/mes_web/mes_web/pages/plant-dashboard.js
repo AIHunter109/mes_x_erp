@@ -502,7 +502,7 @@ function renderPlant() {
   const plantState = t.machines_down ? "bad" : d.stations.some((s) => s.state === "warn") ? "warn" : "ok";
   const winTxt = D.days === 1 ? "today" : "last " + D.days + " days";
   // Availability chart and loss pareto come from the engine when it answered, otherwise from mes_sf_dashboard.
-  const avRows = o ? o.stations.map((s) => ({ workstation: s.workstation, up_min: Math.round(s.operating_time_s / 60), down_min: Math.round(Math.max(0, s.planned_production_time_s - s.operating_time_s) / 60) })) : d.down_time_by_station;
+  const avRows = o ? o.stations.map((s) => ({ workstation: s.workstation, up_min: Math.round(s.operating_time_s / 60), down_min: Math.round(Math.max(0, s.planned_production_time_s - s.operating_time_s) / 60) })) : (d.down_time_by_station || d.availability_by_station || []);   // scripts before 2026-12-09 sent availability_by_station
   const lossRows = o ? o.downtime_pareto : d.downtime_pareto;
   const h = '<div class="pd-head"><div class="logo"><i>&#9670;</i>SHRDC</div><div class="t">P1 Shah Alam Plant</div>' +
     '<button data-days="1" class="' + (D.days === 1 ? "on" : "") + '">Today</button><button data-days="7" class="' + (D.days === 7 ? "on" : "") + '">7 days</button>' +
@@ -557,7 +557,12 @@ async function loadPlant() {
   } else {
     D.data = dash.value;
   }
-  render();
+  // A reply this page does not expect (e.g. older MES scripts on the site) must not leave it on "Loading" forever.
+  try { render(); } catch (e) {
+    console.error(e);
+    $("#app").innerHTML = '<div class="pd-head"><div class="logo"><i>&#9670;</i>SHRDC</div><div class="t">Plant dashboard</div></div><div style="color:#fff;padding:20px;font-size:18px">' +
+      esc("Cannot show this dashboard: " + e.message + ". The MES server scripts on this ERPNext may be older than this page.") + "</div>";
+  }
 }
 
 document.addEventListener("click", (e) => {

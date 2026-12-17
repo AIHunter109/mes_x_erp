@@ -2,7 +2,7 @@
 // (mes_web.render: the MES page widget + mes-bridge.js + mes-ui.js) in headless Chromium, with ERPNext's
 // /api/method/* answered by mocks. No ERPNext needed. Fails on any uncaught JavaScript error.
 //
-// Per page: [error] every call fails (each page's error path). Plant Dashboard also: [data] [no-oee] [machines]
+// Per page: [error] every call fails (each page's error path). Plant Dashboard also: [data] [no-oee] [old-script] [machines]
 // [machines-old-engine] [detail], with the same samples and expected text as check_pages.js (samples.js).
 // Bridge checks: calls are POST + JSON + X-Frappe-CSRF-Token with the session cookie and no Authorization header;
 // a non-mes_ path is blocked in the browser; onNavigate goes to /mes/<slug>?params and http(s) opens a new window;
@@ -21,6 +21,9 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { SAMPLE, OEE_SAMPLE, BOARD_SAMPLE, EXPECT, EXPECT_CLASS } = require('./samples.js');
+// [old-script]: what an ERPNext still on the 2026-12-02 MES scripts answers (live 8000 on 2026-12-16): no
+// down_time_by_station (it sent availability_by_station, same rows) and no OEE engine. The page must still render.
+const OLD_SAMPLE = (({ down_time_by_station, ...rest }) => ({ ...rest, availability_by_station: down_time_by_station }))(SAMPLE);
 
 const APP = path.resolve(__dirname, '..', 'repos', 'mes_web');
 const ORIGIN = 'http://mes.test';
@@ -39,6 +42,7 @@ function renderPage(slug) {
 // What a mocked ERPNext answers, per mode (same logic as check_pages.js).
 function reply(mode, method) {
   const fail = { status: 417, body: { exception: 'frappe.exceptions.ValidationError: harness: ERPNext not reachable' } };
+  if (mode === 'old-script' && method === 'mes_sf_dashboard') return { status: 200, body: { message: OLD_SAMPLE } };
   if (mode !== 'error' && method === 'mes_sf_dashboard') return { status: 200, body: { message: SAMPLE } };
   if (mode === 'data' && method === 'mes_oee.api.get_oee') return { status: 200, body: { message: OEE_SAMPLE } };
   if ((mode === 'machines' || mode === 'detail') && method === 'mes_oee.api.get_oee_board') return { status: 200, body: { message: BOARD_SAMPLE } };
@@ -84,7 +88,7 @@ const SECRET_PATTERNS = [/Authorization/i, /api[_-]?secret/i, /api[_-]?key/i, /t
   }
 
   for (const p of manifest.pages) {
-    const modes = p.name === 'Plant Dashboard' ? ['error', 'data', 'no-oee', 'machines', 'machines-old-engine', 'detail'] : ['error'];
+    const modes = p.name === 'Plant Dashboard' ? ['error', 'data', 'no-oee', 'old-script', 'machines', 'machines-old-engine', 'detail'] : ['error'];
     for (const mode of modes) {
       const query = mode === 'detail' ? '?ws=P1-DRL-01' : mode.startsWith('machines') ? '?view=machines' : '';
       const { page, ctx, errors, calls, doc } = await open(p.slug, query, mode);

@@ -1,0 +1,301 @@
+{
+ "id": "60c8128ccf51f664",
+ "label": "MES",
+ "disabled": false,
+ "info": "",
+ "env": [
+  {
+   "name": "MES_WEBHOOK_SECRET",
+   "type": "cred"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "68a3262b38d4fef0",
+   "type": "http in",
+   "z": "60c8128ccf51f664",
+   "name": "ERPNext Webhook",
+   "url": "/mes/job-card",
+   "method": "post",
+   "upload": false,
+   "skipBodyParsing": true,
+   "swaggerDoc": "",
+   "x": 310,
+   "y": 360,
+   "wires": [
+    [
+     "c42d81504a117ab3"
+    ]
+   ]
+  },
+  {
+   "id": "e60dda2340716b2d",
+   "type": "debug",
+   "z": "60c8128ccf51f664",
+   "name": "debug 1",
+   "active": true,
+   "tosidebar": true,
+   "console": false,
+   "tostatus": false,
+   "complete": "true",
+   "targetType": "full",
+   "statusVal": "",
+   "statusType": "auto",
+   "x": 940,
+   "y": 400,
+   "wires": []
+  },
+  {
+   "id": "3d09edba5b39c52a",
+   "type": "http response",
+   "z": "60c8128ccf51f664",
+   "name": "",
+   "statusCode": "",
+   "headers": {},
+   "x": 730,
+   "y": 400,
+   "wires": []
+  },
+  {
+   "id": "2422ebb1d1be6f1e",
+   "type": "function",
+   "z": "60c8128ccf51f664",
+   "name": "job card → station state",
+   "func": "// One Job Card event from ERPNext -> the state of that job and of its workstation, kept in flow context:\n//   flow \"jobs\"     { <job_card>: {job_card, workstation, work_order, operation, item_code, state, since, ...} }\n//   flow \"stations\" { <workstation>: {workstation, state, job_card, since, updated} }\n// Sends one message per workstation whose state changed (topic mes/<workstation>/job), for the debug sidebar now and\n// for MQTT (retained) once a broker exists. GET /mes/status reads the same context.\nconst p = msg.payload || {};\nif (!p.job_card || !p.workstation) return null;\n\n// What one Job Card is doing right now, from the webhook body (see mes_web/node_red.py for every field).\n// Return one of: \"running\" | \"paused\" | \"open\" | \"done\" | \"cancelled\"\nfunction deriveState(p) {\n    \n    if (p.docstatus === 1) return \"done\";\n    if (p.docstatus === 2) return \"cancelled\";\n    if (p.open_logs > 0) return \"running\";\n    if (p.completed_qty > 0 || p.is_paused || p.status !== \"Work In Progress\" || p.status !== \"On Hold\") return \"paused\";\nreturn \"open\";\n}\n\nconst jobs = flow.get(\"jobs\") || {};\nconst stations = flow.get(\"stations\") || {};\nconst state = deriveState(p);\nconst prev = jobs[p.job_card];\njobs[p.job_card] = {\n    job_card: p.job_card, workstation: p.workstation, work_order: p.work_order, operation: p.operation,\n    item_code: p.item_code, state: state, erpnext_status: p.status, qty: p.for_quantity, completed_qty: p.completed_qty,\n    since: state === \"running\" ? p.running_since : (prev && prev.state === state ? prev.since : p.modified),\n    updated: p.modified,\n};\n\n// A workstation runs one job at a time: it is \"running\" if any of its jobs runs, else \"idle\".\n// (If two jobs were open on one station at once, the newest running one wins.)\nconst out = [];\nconst touched = new Set([p.workstation, prev && prev.workstation].filter(Boolean));\nfor (const ws of touched) {\n    const running = Object.values(jobs).filter((j) => j.workstation === ws && j.state === \"running\")\n        .sort((a, b) => String(b.since).localeCompare(String(a.since)))[0];\n    const next = running\n        ? { workstation: ws, state: \"running\", job_card: running.job_card, work_order: running.work_order,\n            operation: running.operation, item_code: running.item_code, since: running.since }\n        : { workstation: ws, state: \"idle\", job_card: null, since: (stations[ws] && stations[ws].state === \"idle\") ? stations[ws].since : p.modified };\n    const was = stations[ws];\n    next.updated = p.modified;\n    stations[ws] = next;\n    if (!was || was.state !== next.state || was.job_card !== next.job_card) {\n        out.push({ topic: \"mes/\" + ws + \"/job\", retain: true, payload: next });\n    }\n}\n// Finished or cancelled jobs are dropped once their station is updated, so the context does not grow forever.\nif (state === \"done\" || state === \"cancelled\") delete jobs[p.job_card];\nflow.set(\"jobs\", jobs);\nflow.set(\"stations\", stations);\nnode.status({ fill: state === \"running\" ? \"green\" : \"grey\", shape: \"dot\", text: p.workstation + \": \" + state });\nreturn [out];",
+   "outputs": 1,
+   "timeout": 0,
+   "noerr": 0,
+   "initialize": "",
+   "finalize": "",
+   "libs": [],
+   "x": 790,
+   "y": 320,
+   "wires": [
+    [
+     "e60dda2340716b2d"
+    ]
+   ]
+  },
+  {
+   "id": "77c964a0e158057d",
+   "type": "http in",
+   "z": "60c8128ccf51f664",
+   "name": "",
+   "url": "/mes/status",
+   "method": "get",
+   "upload": false,
+   "skipBodyParsing": false,
+   "swaggerDoc": "",
+   "x": 380,
+   "y": 560,
+   "wires": [
+    [
+     "d41a993d0f364db3"
+    ]
+   ]
+  },
+  {
+   "id": "d41a993d0f364db3",
+   "type": "function",
+   "z": "60c8128ccf51f664",
+   "name": "read status",
+   "func": "// GET /mes/status                    -> every workstation and every open job Node-RED knows about\n// GET /mes/status?workstation=<name> -> that workstation only (404 if no Job Card event has mentioned it yet)\n// Node-RED only knows what ERPNext has sent since the flow was deployed; it does not ask ERPNext (no API key).\nconst stations = flow.get(\"stations\") || {};\nconst jobs = flow.get(\"jobs\") || {};\nconst ws = msg.payload && msg.payload.workstation;\nif (ws) {\n    msg.statusCode = stations[ws] ? 200 : 404;\n    msg.payload = stations[ws]\n        ? { station: stations[ws], jobs: Object.values(jobs).filter((j) => j.workstation === ws) }\n        : { error: \"no Job Card event for workstation \" + ws + \" since Node-RED started\" };\n} else {\n    msg.statusCode = 200;\n    msg.payload = { stations: stations, jobs: jobs, at: new Date().toISOString() };\n}\nreturn msg;\n",
+   "outputs": 1,
+   "timeout": 0,
+   "noerr": 0,
+   "initialize": "",
+   "finalize": "",
+   "libs": [],
+   "x": 590,
+   "y": 560,
+   "wires": [
+    [
+     "bf090c893491e074"
+    ]
+   ]
+  },
+  {
+   "id": "bf090c893491e074",
+   "type": "http response",
+   "z": "60c8128ccf51f664",
+   "name": "",
+   "statusCode": "",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "x": 810,
+   "y": 560,
+   "wires": []
+  },
+  {
+   "id": "c42d81504a117ab3",
+   "type": "function",
+   "z": "60c8128ccf51f664",
+   "name": "verify signature",
+   "func": "\n// ERPNext -> Node-RED: accept a Job Card webhook only if ERPNext signed it.\n// The http-in node has \"skip body parsing\" on, so msg.payload is the raw body: the signature covers those exact bytes\n// (ERPNext signs frappe.as_json(data); re-serialising the parsed JSON in JS would not give the same bytes).\n// Output 1: the parsed event -> state. Output 2: the HTTP reply (200, 400 or 401) -> http response.\nconst secret = env.get(\"MES_WEBHOOK_SECRET\") || \"\";\nconst raw = Buffer.isBuffer(msg.payload) ? msg.payload : Buffer.from(String(msg.payload || \"\"), \"utf8\");\nconst sent = Buffer.from(String(msg.req.headers[\"x-frappe-webhook-signature\"] || \"\"));\nconst want = Buffer.from(crypto.createHmac(\"sha256\", secret).update(raw).digest(\"base64\"));\nconst reply = (code, body) => ({ _msgid: msg._msgid, res: msg.res, statusCode: code, payload: body });\n\nif (!secret || sent.length !== want.length || !crypto.timingSafeEqual(sent, want)) {\n    node.warn(\"Job Card webhook refused: missing or wrong signature\");\n    return [null, reply(401, { ok: false, error: \"bad signature\" })];\n}\nlet event;\ntry {\n    event = JSON.parse(raw.toString(\"utf8\"));\n} catch (e) {\n    return [null, reply(400, { ok: false, error: \"body is not JSON\" })];\n}\nnode.status({ fill: \"green\", shape: \"dot\", text: event.job_card + \" \" + new Date().toLocaleTimeString() });\nreturn [{ topic: \"erpnext/job_card\", payload: event }, reply(200, { ok: true })];\n",
+   "outputs": 2,
+   "timeout": 0,
+   "noerr": 0,
+   "initialize": "",
+   "finalize": "",
+   "libs": [
+    {
+     "var": "crypto",
+     "module": "crypto"
+    }
+   ],
+   "x": 540,
+   "y": 360,
+   "wires": [
+    [
+     "2422ebb1d1be6f1e"
+    ],
+    [
+     "3d09edba5b39c52a"
+    ]
+   ]
+  },
+  {
+   "id": "8c9d06ab68069837",
+   "type": "mqtt in",
+   "z": "60c8128ccf51f664",
+   "d": true,
+   "name": "MES broker (not functioning)",
+   "topic": "machines/+/signal",
+   "qos": "1",
+   "datatype": "json",
+   "broker": "34e82286cc04dd7f",
+   "nl": false,
+   "rap": true,
+   "rh": 0,
+   "inputs": 0,
+   "x": 320,
+   "y": 780,
+   "wires": [
+    [
+     "fb5e12756c7948f1"
+    ]
+   ],
+   "info": "# "
+  },
+  {
+   "id": "5e587f864c2c5d59",
+   "type": "inject",
+   "z": "60c8128ccf51f664",
+   "name": "simulate cycle_start",
+   "props": [
+    {
+     "p": "payload"
+    },
+    {
+     "p": "topic",
+     "vt": "str"
+    }
+   ],
+   "repeat": "",
+   "crontab": "",
+   "once": false,
+   "onceDelay": 0.1,
+   "topic": "machines/P1-SAB-01/signal",
+   "payload": "{\"signal\":\"cycle_start\"}",
+   "payloadType": "json",
+   "x": 350,
+   "y": 720,
+   "wires": [
+    [
+     "fb5e12756c7948f1"
+    ]
+   ]
+  },
+  {
+   "id": "34d49b331b70fd15",
+   "type": "inject",
+   "z": "60c8128ccf51f664",
+   "name": "simulate cycle_stop",
+   "props": [
+    {
+     "p": "payload"
+    },
+    {
+     "p": "topic",
+     "vt": "str"
+    }
+   ],
+   "repeat": "",
+   "crontab": "",
+   "once": false,
+   "onceDelay": 0.1,
+   "topic": "machines/P1-SAB-01/signal",
+   "payload": "{\"signal\":\"cycle_stop\"}",
+   "payloadType": "json",
+   "x": 350,
+   "y": 840,
+   "wires": [
+    [
+     "fb5e12756c7948f1"
+    ]
+   ]
+  },
+  {
+   "id": "fb5e12756c7948f1",
+   "type": "function",
+   "z": "60c8128ccf51f664",
+   "name": "signal → MES action",
+   "func": "// LATER, for real machines: a machine signal -> the MES action on that station's job.\n// Expected input: topic machines/<workstation>/signal, payload {\"signal\": \"cycle_start\" | \"cycle_stop\", \"good\": <n>}\n// (from MQTT once a broker exists, or from the \"simulate\" inject nodes now).\n// Output: the request for ERPNext's mes_sf_progress (the same call the Shopfloor page makes, with the same checks).\n// The \"POST mes_sf_progress\" node after this is DISABLED: it needs an ERPNext API key for a Node-RED user first.\nconst parts = String(msg.topic || \"\").split(\"/\");\nconst ws = parts.length >= 3 ? parts.slice(1, -1).join(\"/\") : (msg.payload && msg.payload.workstation);\nconst sig = (msg.payload && msg.payload.signal) || \"\";\nconst station = (flow.get(\"stations\") || {})[ws];\nconst jobs = Object.values(flow.get(\"jobs\") || {}).filter((j) => j.workstation === ws);\n\nlet body = null, why = \"\";\nif (sig === \"cycle_start\") {\n    const job = jobs.find((j) => j.state === \"paused\") || jobs.find((j) => j.state === \"open\");\n    if (station && station.state === \"running\") why = \"already running \" + station.job_card;\n    else if (!job) why = \"no open job on \" + ws + \" that Node-RED knows of\";\n    else body = { job_card: job.job_card, action: \"start\" };\n} else if (sig === \"cycle_stop\") {\n    if (!station || station.state !== \"running\") why = ws + \" is not running\";\n    else body = { job_card: station.job_card, action: \"pause\", qty: Number(msg.payload.good || 0) };\n} else {\n    why = \"unknown signal \" + JSON.stringify(sig);\n}\nif (!body) {\n    node.status({ fill: \"yellow\", shape: \"ring\", text: ws + \": \" + why });\n    node.warn(\"machine signal ignored: \" + why);\n    return null;\n}\nnode.status({ fill: \"blue\", shape: \"dot\", text: ws + \": \" + body.action + \" \" + body.job_card });\nreturn { topic: \"erpnext/mes_sf_progress\", payload: body, headers: { \"Content-Type\": \"application/json\" } };\n",
+   "outputs": 1,
+   "timeout": 0,
+   "noerr": 0,
+   "initialize": "",
+   "finalize": "",
+   "libs": [],
+   "x": 680,
+   "y": 780,
+   "wires": [
+    [
+     "2ec5fb121e6f260e",
+     "4cbb0a77222b1684"
+    ]
+   ]
+  },
+  {
+   "id": "2ec5fb121e6f260e",
+   "type": "debug",
+   "z": "60c8128ccf51f664",
+   "name": "debug 2",
+   "active": true,
+   "tosidebar": true,
+   "console": false,
+   "tostatus": false,
+   "complete": "payload",
+   "targetType": "msg",
+   "statusVal": "",
+   "statusType": "auto",
+   "x": 880,
+   "y": 720,
+   "wires": []
+  },
+  {
+   "id": "4cbb0a77222b1684",
+   "type": "http request",
+   "z": "60c8128ccf51f664",
+   "d": true,
+   "name": "",
+   "method": "POST",
+   "ret": "obj",
+   "paytoqs": "ignore",
+   "url": "http://bench:8000/api/method/mes_sf_progress",
+   "tls": "",
+   "persist": false,
+   "proxy": "",
+   "insecureHTTPParser": false,
+   "authType": "",
+   "senderr": false,
+   "headers": [],
+   "x": 890,
+   "y": 840,
+   "wires": [
+    []
+   ]
+  }
+ ]
+}
