@@ -62,6 +62,12 @@ services:
       timeout: 5s
       start_period: 240s
       retries: 20
+    # Shared repo network: the bench can reach pis-backend (http://pis-backend:8000)
+    # and pis-postgres (pis-postgres:5432) by container name, e.g. for tools/pis_oee_reporter.py.
+    # pis_mes_net is created by the pis/ or aps/ stack — start that first (see pis/compose.yaml).
+    networks:
+      - default
+      - pis_mes_net
     labels:
       erpsim.role: bench
 
@@ -98,6 +104,9 @@ services:
 networks:
   default:
     name: erpsim_net
+  pis_mes_net:
+    external: true
+    name: pis_mes_net
 
 volumes:
   db_data:
