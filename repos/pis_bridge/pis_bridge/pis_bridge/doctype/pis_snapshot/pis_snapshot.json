@@ -1,0 +1,206 @@
+{
+ "actions": [],
+ "allow_import": 0,
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-12-18 00:00:00.000000",
+ "description": "A finalized production snapshot delivered by a PIS webhook. One row per event_id; repeated deliveries update the row instead of duplicating it.",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "event_id",
+  "snapshot_key",
+  "topic",
+  "source",
+  "window_section",
+  "scope_type",
+  "scope_id",
+  "column_break_1",
+  "window_start",
+  "window_end",
+  "production_section",
+  "planned_qty",
+  "actual_good_qty",
+  "actual_scrap_qty",
+  "column_break_2",
+  "schedule_variance_qty",
+  "schedule_variance_mins",
+  "mes_oee_pct",
+  "is_finalized",
+  "calculated_at",
+  "delivery_section",
+  "summary_data",
+  "emitted_at",
+  "received_at"
+ ],
+ "fields": [
+  {
+   "description": "PIS delivery key: SNAPSHOT_FINALIZED:<snapshot_key>. Unique — repeated deliveries update this row.",
+   "fieldname": "event_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Event ID",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "description": "Deterministic snapshot key assigned by PIS.",
+   "fieldname": "snapshot_key",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Snapshot Key",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "SNAPSHOT_FINALIZED",
+   "fieldname": "topic",
+   "fieldtype": "Data",
+   "label": "Topic"
+  },
+  {
+   "default": "PIS",
+   "fieldname": "source",
+   "fieldtype": "Data",
+   "label": "Source"
+  },
+  {
+   "fieldname": "window_section",
+   "fieldtype": "Section Break",
+   "label": "Window"
+  },
+  {
+   "description": "WINDOW | SHIFT | RESOURCE | WORK_ORDER",
+   "fieldname": "scope_type",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Scope Type",
+   "reqd": 1
+  },
+  {
+   "fieldname": "scope_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Scope ID",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Naive UTC.",
+   "fieldname": "window_start",
+   "fieldtype": "Datetime",
+   "label": "Window Start"
+  },
+  {
+   "description": "Naive UTC.",
+   "fieldname": "window_end",
+   "fieldtype": "Datetime",
+   "label": "Window End"
+  },
+  {
+   "fieldname": "production_section",
+   "fieldtype": "Section Break",
+   "label": "Production"
+  },
+  {
+   "fieldname": "planned_qty",
+   "fieldtype": "Float",
+   "label": "Planned Qty"
+  },
+  {
+   "fieldname": "actual_good_qty",
+   "fieldtype": "Float",
+   "label": "Actual Good Qty"
+  },
+  {
+   "fieldname": "actual_scrap_qty",
+   "fieldtype": "Float",
+   "label": "Actual Scrap Qty"
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "schedule_variance_qty",
+   "fieldtype": "Float",
+   "label": "Schedule Variance Qty"
+  },
+  {
+   "fieldname": "schedule_variance_mins",
+   "fieldtype": "Float",
+   "label": "Schedule Variance (mins)"
+  },
+  {
+   "description": "Reference metric reported by MES; PIS never recomputes OEE.",
+   "fieldname": "mes_oee_pct",
+   "fieldtype": "Float",
+   "label": "MES OEE %"
+  },
+  {
+   "default": "1",
+   "fieldname": "is_finalized",
+   "fieldtype": "Check",
+   "label": "Is Finalized"
+  },
+  {
+   "description": "When PIS calculated the numbers (naive UTC).",
+   "fieldname": "calculated_at",
+   "fieldtype": "Datetime",
+   "label": "Calculated At"
+  },
+  {
+   "fieldname": "delivery_section",
+   "fieldtype": "Section Break",
+   "label": "Delivery"
+  },
+  {
+   "description": "The full summary document PIS froze into the snapshot.",
+   "fieldname": "summary_data",
+   "fieldtype": "JSON",
+   "label": "Summary Data"
+  },
+  {
+   "description": "When PIS emitted the webhook (naive UTC).",
+   "fieldname": "emitted_at",
+   "fieldtype": "Datetime",
+   "label": "Emitted At"
+  },
+  {
+   "description": "When this ERPNext site received the delivery (naive UTC).",
+   "fieldname": "received_at",
+   "fieldtype": "Datetime",
+   "label": "Received At",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-18 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "PIS Bridge",
+ "name": "PIS Snapshot",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}
