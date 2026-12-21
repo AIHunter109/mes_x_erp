@@ -25,6 +25,7 @@ Environment:
     MES_API_KEY      optional  Frappe API key/secret pair (token auth); omit for sites that allow guest reads
     MES_API_SECRET   optional
     PIS_TIMEOUT      optional  seconds, default 15
+    PIS_SHIFT_ID     optional canonical shift_id stamped on every OEE event
 
 Usage:
     MES_BASE_URL=http://localhost:8000 PIS_BASE_URL=http://localhost:8001 \
@@ -90,7 +91,7 @@ def pull_oee(mes_base_url: str, *, from_date: str | None, to_date: str | None,
     return _post_form(url, form, headers=headers, timeout=float(os.environ.get("PIS_TIMEOUT", "15"))).get("message") or {}
 
 
-def build_events(oee: dict, from_date: str, to_date: str) -> list[dict]:
+def build_events(oee: dict, from_date: str, to_date: str, *, shift_id: str | None = None) -> list[dict]:
     """One OEE_REPORTED event per workstation with a calculable result."""
     as_of = oee.get("as_of") or dt.datetime.now(UTC).isoformat()
     frozen = dt.date.fromisoformat(to_date) < dt.datetime.now(UTC).date()
@@ -118,7 +119,7 @@ def build_events(oee: dict, from_date: str, to_date: str) -> list[dict]:
             "is_frozen": frozen,
         }
         digest = hashlib.sha1(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:10]
-        events.append({
+        event = {
             "event_id": f"MES-OEE:{name}:{from_date}:{to_date}:{digest}",
             "source_system": "MES",
             "event_type": "OEE_REPORTED",
@@ -127,7 +128,10 @@ def build_events(oee: dict, from_date: str, to_date: str) -> list[dict]:
             "occurred_at": as_of,
             "window_start": window_start,
             "window_end": window_end,
-        })
+        }
+        if shift_id:
+            event["shift_id"] = shift_id
+        events.append(event)
     return events
 
 
@@ -143,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
     window.add_argument("--from-date", default=None, help="YYYY-MM-DD (with --to-date)")
     parser.add_argument("--to-date", default=None, help="YYYY-MM-DD")
     parser.add_argument("--workstation", default=None, help="comma-separated workstation filter")
+    parser.add_argument("--shift-id", default=os.environ.get("PIS_SHIFT_ID"),
+                        help="canonical factory shift_id (e.g. A, B, N); default PIS_SHIFT_ID")
     parser.add_argument("--dry-run", action="store_true", help="print events instead of pushing")
     args = parser.parse_args(argv)
 
@@ -160,7 +166,8 @@ def main(argv: list[str] | None = None) -> int:
 
     oee = pull_oee(mes_base_url, from_date=from_date, to_date=to_date,
                    days=None if args.from_date else args.days, workstations=workstations)
-    events = build_events(oee, from_date, to_date)
+    shift_id = (args.shift_id or "").strip() or None
+    events = build_events(oee, from_date, to_date, shift_id=shift_id)
     if not events:
         print(f"no calculable workstation OEE for {from_date}..{to_date} "
               f"(issues: {[i.get('code') for i in oee.get('issues') or []]})")
