@@ -73,3 +73,27 @@ header, so name the site (or the reverse proxy) exactly what the PIS
 Pure-Python contract tests, no site needed:
 
     python -m unittest discover -s tests -v
+
+## Frappe Flow tools, agent & skill
+
+On `bench migrate` / `install-app` the app registers (Frappe Flow, v16.62+):
+
+- Imported Flow Tools `pis_bridge/pis_schedule_variance`, `pis_bridge/pis_oee_reference`,
+  `pis_bridge/pis_downtime` (live PIS summary API pulls, always provisional) and
+  `pis_bridge/pis_frozen_snapshots` (direct `PIS Snapshot` read, no PIS call).
+- Flow Agent `pis_bridge/production-analyst` and Flow Skill
+  `pis_bridge/production-rundown` (`skills/production-rundown/SKILL.md`).
+
+Config in `site_config.json` (all optional):
+
+| key | default | purpose |
+|---|---|---|
+| `pis_api_base_url` | `http://pis-backend:8000` (env `PIS_API_BASE_URL`) | PIS base URL reachable from the bench |
+| `pis_api_token` | unset (env `PIS_API_TOKEN`) | sent as `Authorization: Bearer` when PIS adds auth |
+| `pis_api_timeout` | `10` | HTTP timeout seconds for live summaries |
+| `pis_flow_model` | first enabled `Flow Model` | model name for the code-declared agent |
+
+Freshness contract: live tools return `is_frozen: false`, `provisional: true` and a
+`freshness` block (`calculated_at`, `as_of`, `age_seconds`, `disclosure`). Frozen rows
+are `CONFIRMED_FROZEN` only when `is_finalized` is true; otherwise `UNCONFIRMED`.
+Chat users need read permission on `PIS Snapshot` (System Manager by default).

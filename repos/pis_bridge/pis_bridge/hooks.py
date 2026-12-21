@@ -11,3 +11,13 @@ app_license = "MIT"
 # key/secret (Authorization: token <key>:<secret>), sent as the PIS env var
 # ERPNEXT_WEBHOOK_TOKEN. Delivery is idempotent — see pis_bridge/payload.py
 # for the wire contract and pis_bridge/api.py for the upsert.
+
+# Frappe Flow (v16.62+): sync_tools / sync_agents run on after_migrate and
+# after_app_install, creating locked system-generated Flow Tool / Agent / Skill rows.
+flow_tools = [
+    "pis_bridge.tools.pis_schedule_variance",
+    "pis_bridge.tools.pis_oee_reference",
+    "pis_bridge.tools.pis_downtime",
+    "pis_bridge.tools.pis_frozen_snapshots",
+]
+flow_agents = ["pis_bridge.agents.get_agents"]
