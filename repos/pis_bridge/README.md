@@ -89,7 +89,7 @@ Config in `site_config.json` (all optional):
 | key | default | purpose |
 |---|---|---|
 | `pis_api_base_url` | `http://pis-backend:8000` (env `PIS_API_BASE_URL`) | PIS base URL reachable from the bench |
-| `pis_api_token` | unset (env `PIS_API_TOKEN`) | sent as `Authorization: Bearer` when PIS adds auth |
+| `pis_api_token` | unset (env `PIS_API_TOKEN`) | sent as `Authorization: Bearer`; must match PIS `PIS_API_TOKEN` when enabled |
 | `pis_api_timeout` | `10` | HTTP timeout seconds for live summaries |
 | `pis_flow_model` | first enabled `Flow Model` | model name for the code-declared agent |
 

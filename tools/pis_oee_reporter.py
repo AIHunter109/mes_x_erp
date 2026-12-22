@@ -26,6 +26,7 @@ Environment:
     MES_API_SECRET   optional
     PIS_TIMEOUT      optional  seconds, default 15
     PIS_SHIFT_ID     optional canonical shift_id stamped on every OEE event
+    PIS_API_TOKEN    optional  shared bearer token for PIS API auth
 
 Usage:
     MES_BASE_URL=http://localhost:8000 PIS_BASE_URL=http://localhost:8001 \
@@ -134,11 +135,18 @@ def build_events(oee: dict, from_date: str, to_date: str, *, shift_id: str | Non
         events.append(event)
     return events
 
+def _pis_auth_headers() -> dict:
+    token = (os.environ.get("PIS_API_TOKEN") or "").strip()
+    return {"Authorization": f"Bearer {token}"} if token else {}
 
 def push_events(pis_base_url: str, events: list[dict]) -> dict:
     url = pis_base_url.rstrip("/") + "/api/v1/events"
-    return _post_json(url, {"events": events}, timeout=float(os.environ.get("PIS_TIMEOUT", "15")))
-
+    return _post_json(
+        url,
+        {"events": events},
+        headers=_pis_auth_headers(),
+        timeout=float(os.environ.get("PIS_TIMEOUT", "15")),
+    )
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
