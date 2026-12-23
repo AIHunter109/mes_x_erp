@@ -74,6 +74,16 @@ Pure-Python contract tests, no site needed:
 
     python -m unittest discover -s tests -v
 
+## Disposable bench verification (2026-12-23)
+
+- On the non-`comp_demo` `pisbridge` site, the `pis_bridge` app installed after
+  Flow Agent sync was made optional when no Flow Model is enabled.
+- The four PIS Flow Tools and `production-rundown` Flow Skill are registered.
+  The `production-analyst` Flow Agent is not registered until a Flow Model is
+  configured; run `bench --site pisbridge migrate` afterward.
+- The finalized `LINE-1` snapshot was received once. Re-freezing it returned
+  `SENT` with an idempotent skip, and the `PIS Snapshot` count remained one.
+
 ## Frappe Flow tools, agent & skill
 
 On `bench migrate` / `install-app` the app registers (Frappe Flow, v16.62+):
@@ -83,6 +93,9 @@ On `bench migrate` / `install-app` the app registers (Frappe Flow, v16.62+):
   `pis_bridge/pis_frozen_snapshots` (direct `PIS Snapshot` read, no PIS call).
 - Flow Agent `pis_bridge/production-analyst` and Flow Skill
   `pis_bridge/production-rundown` (`skills/production-rundown/SKILL.md`).
+- A Flow Model is optional for installing the webhook receiver. If none is
+  configured or enabled, Flow Agent sync is skipped with a warning; after
+  configuring a model, run `bench --site <site> migrate` to register the agent.
 
 Config in `site_config.json` (all optional):
 

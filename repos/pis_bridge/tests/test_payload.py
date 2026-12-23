@@ -5,6 +5,7 @@ puts on the wire, so a PIS-side wire change that breaks the receiver contract
 fails here.
 """
 
+import json
 import os
 import sys
 import unittest
@@ -102,6 +103,39 @@ class TestParseDelivery(unittest.TestCase):
     def test_matching_header_accepted(self):
         record = parse_delivery(header_event_id=f"{TOPIC}:KEY1", **delivery())
         self.assertEqual(record["event_id"], f"{TOPIC}:KEY1")
+
+    def test_summary_data_advisory_flags_survive_wire_contract(self):
+        d = delivery()
+        advisory_data = {
+            "consistency_flags": [{
+                "code": "NEGATIVE_QUANTITY",
+                "event_id": "EV-1",
+                "message": "good_qty is negative",
+            }],
+            "spc_flags": [{
+                "code": "SPC_TREND_UP",
+                "event_id": "EV-6",
+                "message": "oee_pct: 6 consecutive increasing points",
+            }],
+            "spc_series": [{
+                "resource_id": "LINE-1",
+                "metric": "oee_pct",
+                "n": 6,
+                "center": 72.5,
+                "ucl": 95.0,
+                "lcl": 50.0,
+                "k": 3.0,
+            }],
+        }
+        d["snapshot"]["summary_data"] = advisory_data
+
+        wire_payload = json.loads(json.dumps(d))
+        record = parse_delivery(
+            **wire_payload,
+            header_event_id=wire_payload["event_id"],
+        )
+
+        self.assertEqual(record["summary_data"], advisory_data)
 
     def test_event_id_must_match_snapshot_key(self):
         with self.assertRaises(PayloadError):

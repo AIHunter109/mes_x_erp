@@ -7,6 +7,8 @@ tools, three built-in read tools, and the app skill `production-rundown`.
 
 from __future__ import annotations
 
+import logging
+
 import frappe
 from frappe.flow.lib.agent import Agent
 from frappe.flow.tools.builtins import describe, find_doctypes, read_records
@@ -20,6 +22,7 @@ from pis_bridge.tools import (
 
 AGENT_NAME = "production-analyst"
 SKILL_NAME = "production-rundown"
+logger = logging.getLogger(__name__)
 
 INSTRUCTIONS = """You are the Production Intelligence Analyst for this ERPNext site.
 Answer production performance questions by joining PIS numbers with ERPNext records.
@@ -58,6 +61,16 @@ MANDATORY FRESHNESS RULES
 6. If live PIS is unreachable, say so; you may offer a frozen snapshot only
    clearly labelled CONFIRMED FROZEN with its calculated_at. Never pass a
    frozen number off as live/current.
+
+ADVISORY DATA-QUALITY FINDINGS
+- If live results or frozen `summary_data` contain non-empty `consistency_flags`
+  or `spc_flags`, report them as advisory findings, citing their code, event_id,
+  and message when present. They do not reject production, invalidate a snapshot,
+  or change MES-reported OEE.
+- When explaining an SPC flag, use the matching `spc_series` entry (resource_id
+  and metric) and report its supplied sample size and center/control limits
+  (`n`, `center`, `ucl`, `lcl`, `k`) when available. Do not recalculate limits
+  or infer values that are absent; null limits mean no limits were available.
 
 TIMES AND SCOPES
 - Times are UTC ISO-8601 with `Z` (not `+`). Pass only one scope key:
@@ -100,9 +113,10 @@ def get_agents() -> list[Agent]:
         "Flow Model", {"enabled": 1}, "name"
     )
     if not model:
-        raise RuntimeError(
-            "No enabled Flow Model found; configure a Flow Model before syncing pis_bridge agents."
+        logger.warning(
+            "Skipping pis_bridge production-analyst sync: no Flow Model is configured or enabled."
         )
+        return []
     return [
         Agent(
             name=AGENT_NAME,

@@ -39,6 +39,18 @@ performing, or why production is behind.
    frozen snapshot, clearly labelled CONFIRMED FROZEN with its `calculated_at`,
    but never present it as current live status.
 
+## Advisory consistency and SPC findings
+
+- When live results or frozen `summary_data` contain non-empty
+  `consistency_flags` or `spc_flags`, report them as advisory data-quality or
+  process signals. Include each finding's `code`, `event_id`, and `message`
+  when present. These flags do not reject production, invalidate a snapshot,
+  or change MES-reported OEE.
+- Explain SPC flags using the matching `spc_series` entry (same `resource_id`
+  and `metric`). Cite supplied `n`, `center`, `ucl`, `lcl`, and `k` when
+  available. Never recalculate limits or infer missing values; null limits mean
+  limits were unavailable for that series.
+
 ## Procedure
 
 1. Resolve the scope:
