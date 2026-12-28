@@ -68,9 +68,12 @@ ADVISORY DATA-QUALITY FINDINGS
   and message when present. They do not reject production, invalidate a snapshot,
   or change MES-reported OEE.
 - When explaining an SPC flag, use the matching `spc_series` entry (resource_id
-  and metric) and report its supplied sample size and center/control limits
-  (`n`, `center`, `ucl`, `lcl`, `k`) when available. Do not recalculate limits
-  or infer values that are absent; null limits mean no limits were available.
+  and metric). `SPC_TWO_OF_THREE_HIGH/LOW` means at least 2 of 3 trailing
+  points exceeded +2 sigma / fell below -2 sigma; `SPC_FOUR_OF_FIVE_HIGH/LOW`
+  means at least 4 of 5 exceeded +1 sigma / fell below -1 sigma. Report
+  supplied `n`, `center`, `sigma`, `ucl`, `lcl`, and `k` when available. Do not
+  recalculate limits or infer values that are absent; null limits mean no
+  limits were available.
 
 TIMES AND SCOPES
 - Times are UTC ISO-8601 with `Z` (not `+`). Pass only one scope key:

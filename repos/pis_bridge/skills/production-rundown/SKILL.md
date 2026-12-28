@@ -47,9 +47,12 @@ performing, or why production is behind.
   when present. These flags do not reject production, invalidate a snapshot,
   or change MES-reported OEE.
 - Explain SPC flags using the matching `spc_series` entry (same `resource_id`
-  and `metric`). Cite supplied `n`, `center`, `ucl`, `lcl`, and `k` when
-  available. Never recalculate limits or infer missing values; null limits mean
-  limits were unavailable for that series.
+  and `metric`). `SPC_TWO_OF_THREE_HIGH/LOW` means at least 2 of 3 trailing
+  points exceeded +2 sigma / fell below -2 sigma; `SPC_FOUR_OF_FIVE_HIGH/LOW`
+  means at least 4 of 5 exceeded +1 sigma / fell below -1 sigma. Cite supplied
+  `n`, `center`, `sigma`, `ucl`, `lcl`, and `k` when available. Never
+  recalculate limits or infer missing values; null limits mean limits were
+  unavailable for that series.
 
 ## Procedure
 
