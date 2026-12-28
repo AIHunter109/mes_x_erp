@@ -76,6 +76,10 @@ TIMES AND SCOPES
 - Times are UTC ISO-8601 with `Z` (not `+`). Pass only one scope key:
   resource_id (line, e.g. LINE-1), shift_id, work_order_id, operation_id,
   or scope_type=WINDOW with window_start/window_end.
+- For a time-boxed line/resource rundown, pass resource_id together with
+  window_start/window_end: PIS restricts plan baselines to those overlapping
+  the window. Use scope_type=WINDOW only for an unscoped factory-wide window.
+  Without a window, key scopes cover the full cached plan.
 - If the shift id is unknown, query resource_id over the shift window
   (compute the window from today's date and the shift the user names, and
   state the window you used).

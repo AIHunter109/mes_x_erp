@@ -55,9 +55,13 @@ performing, or why production is behind.
 
 1. Resolve the scope:
    - line/resource (e.g. `LINE-1`) -> `resource_id`
+   - time-boxed line rundown -> `resource_id` + `window_start`/`window_end`
+     (PIS restricts plan baselines to the window)
    - shift -> `shift_id` if known, else `resource_id` + `window_start`/`window_end`
    - work order -> `work_order_id`
    Pass at most one scope key. Times are UTC ISO-8601 ending in `Z` (never `+`).
+   Use `scope_type=WINDOW` (with window bounds) only for an unscoped,
+   factory-wide window; without a window, key scopes cover the full cached plan.
 2. Call `pis_schedule_variance` for that scope/window. Call
    `pis_oee_reference(resource_id)` and `pis_downtime(resource_id, window_start, window_end)`
    when relevant to "why".
