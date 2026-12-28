@@ -169,8 +169,9 @@ def main(argv: list[str] | None = None) -> int:
 
     today = dt.datetime.now(UTC).date()
     from_date = args.from_date or (today - dt.timedelta(days=(args.days or 1) - 1)).isoformat()
-    to_date = args.to_date or today
-    workstations = [w.strip() for w in args.workstation.split(",") if w.strip()] or None
+    to_date = args.to_date or today.isoformat()
+    raw_workstations = (args.workstation or "").split(",")
+    workstations = [w.strip() for w in raw_workstations if w.strip()] or None
 
     oee = pull_oee(mes_base_url, from_date=from_date, to_date=to_date,
                    days=None if args.from_date else args.days, workstations=workstations)
