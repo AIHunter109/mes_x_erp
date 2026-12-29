@@ -166,6 +166,45 @@ def pis_downtime(
 
 
 @tool
+def pis_current_schedule(
+    work_order_id: Annotated[
+        str | None, "Optional Work Order id filter, e.g. MFG-WO-2026-00001."
+    ] = None,
+    operation_id: Annotated[
+        str | None, "Optional Operation id filter, e.g. MFG-WO-2026-00001-1."
+    ] = None,
+    resource_id: Annotated[
+        str | None, "Optional resource/workstation id, e.g. P1-WND-01."
+    ] = None,
+    shift_id: Annotated[
+        str | None, "Optional shift id filter, e.g. A, B or N."
+    ] = None,
+    *,
+    ctx: ToolContext,
+) -> dict[str, Any]:
+    """LIVE (provisional, is_frozen=false) latest successful APS schedule from the
+    PIS API: run_id, as_of (when APS produced the schedule), and scheduled tasks
+    (work_order_id, operation_id, resource_id, scheduled_start, scheduled_end,
+    planned_qty, status) plus caveats. This is the APS PLAN, not actual execution.
+    Cite run_id and as_of and label it PROVISIONAL; surface every caveat. Never call
+    APS directly and never invent tasks or times.
+    """
+    now = _now()
+    body = _pis_api_get(
+        "/api/v1/schedule/current",
+        {
+            "work_order_id": work_order_id,
+            "operation_id": operation_id,
+            "resource_id": resource_id,
+            "shift_id": shift_id,
+        },
+    )
+    return freshness.annotate_live_summary(
+        body, endpoint="/api/v1/schedule/current", now=now
+    )
+
+
+@tool
 def pis_frozen_snapshots(
     scope_type: Annotated[
         ScopeType | None, "Optional scope type filter: WORK_ORDER|OPERATION|RESOURCE|SHIFT|WINDOW."

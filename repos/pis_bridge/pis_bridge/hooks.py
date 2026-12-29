@@ -19,5 +19,6 @@ flow_tools = [
     "pis_bridge.tools.pis_oee_reference",
     "pis_bridge.tools.pis_downtime",
     "pis_bridge.tools.pis_frozen_snapshots",
+    "pis_bridge.tools.pis_current_schedule",
 ]
 flow_agents = ["pis_bridge.agents.get_agents"]

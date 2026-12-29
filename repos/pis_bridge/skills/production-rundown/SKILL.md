@@ -16,6 +16,8 @@ performing, or why production is behind.
 - `pis_bridge__pis_frozen_snapshots` — stored `PIS Snapshot` rows read from ERPNext
   (no PIS dependency at read time).
 - `read_records` / `describe` / `find_doctypes` — ERPNext business context.
+- `pis_bridge__pis_current_schedule` — latest successful APS schedule via PIS
+  (provisional, read-only; returns run_id, as_of, tasks and caveats).
 
 ## Freshness rules (non-negotiable)
 
@@ -82,3 +84,29 @@ performing, or why production is behind.
    - **Freshness**: one bullet per source with `calculated_at`/`as_of` and
      PROVISIONAL vs CONFIRMED FROZEN.
 6. If the scope or window is truly ambiguous, ask one short question instead of guessing.
+
+## Current schedule and "why late" routing
+
+- **"What does X look like now?" / "What is the current schedule in APS?" /
+  "What is scheduled on <resource>?"**
+  1. Call `pis_current_schedule` with the narrowest filter
+     (`work_order_id`, `operation_id`, `resource_id`, or `shift_id`).
+  2. Report `run_id`, `as_of` (APS run time), and tasks ordered by
+     `scheduled_start`: operation_id, resource_id, scheduled start/end,
+     planned_qty.
+  3. Label the result PROVISIONAL and surface every `caveats` entry
+     (e.g. INCLUDE_CALENDARS disabled, aps.materials empty).
+  4. State clearly this is the APS **plan**, not actual execution. Call
+     `pis_schedule_variance` / `pis_oee_reference` as well when the user asks
+     about progress or status.
+  5. If no tasks match, say so — never invent tasks, resources, or times.
+
+- **"Why is X late?"**
+  1. Call `pis_schedule_variance` for plan-vs-actual delays and status.
+  2. Call `pis_current_schedule` for the current APS plan.
+  3. Call `pis_downtime` for blockers and `pis_oee_reference` for the MES-owned
+     OEE reference.
+  4. Call `read_records` on Work Order / Job Card for due date and status.
+  5. Explain lateness only from rows with actual start/end or delay fields. If
+     status is `NOT_STARTED` and there are no MES events, say PIS has no
+     execution events for that work order yet — do not claim it is late.

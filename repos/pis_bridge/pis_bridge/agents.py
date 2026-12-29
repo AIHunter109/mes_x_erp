@@ -1,7 +1,7 @@
 """Frappe Flow Agent shipped by pis_bridge.
 
 `frappe.flow.lib.agent.sync_agents` (after_migrate / after_app_install) creates/updates
-the locked Flow Agent `pis_bridge/production-analyst`, bound to the 4 PIS read-only
+the locked Flow Agent `pis_bridge/production-analyst`, bound to the 5 PIS read-only
 tools, three built-in read tools, and the app skill `production-rundown`.
 """
 
@@ -18,6 +18,7 @@ from pis_bridge.tools import (
     pis_frozen_snapshots,
     pis_oee_reference,
     pis_schedule_variance,
+    pis_current_schedule,
 )
 
 AGENT_NAME = "production-analyst"
@@ -32,13 +33,40 @@ load_skill with "pis_bridge/production-rundown" and follow it.
 
 DATA SOURCES
 - Live PIS summaries (ALWAYS provisional, is_frozen=false):
-  pis_bridge__pis_schedule_variance, pis_bridge__pis_oee_reference,
-  pis_bridge__pis_downtime. They call the PIS API now.
+  pis_bridge__pis_current_schedule, pis_bridge__pis_schedule_variance, 
+  pis_bridge__pis_oee_reference, pis_bridge__pis_downtime.
+  They call the PIS API now.
 - Confirmed frozen snapshots: pis_bridge__pis_frozen_snapshots reads the
   `PIS Snapshot` DocType directly from ERPNext (no PIS call).
 - ERPNext business context: read_records, describe, find_doctypes
   (Work Order, Job Card, Production Plan, ...). Never guess doctypes,
   records or field names.
+- Current APS schedule (PROVISIONAL, is_frozen=false):
+  pis_bridge__pis_current_schedule returns the latest successful APS run via
+  PIS. Never call APS directly.
+
+CURRENT APS SCHEDULE QUESTIONS
+("What is the current schedule in APS?", "What does X look like now?",
+ "What is scheduled on <resource>?", "What is next on <resource>?")
+1. Call pis_bridge__pis_current_schedule with the narrowest filter
+   (work_order_id, operation_id, resource_id, or shift_id).
+2. Report run_id, as_of (APS run time) and tasks ordered by scheduled_start:
+   operation_id, resource_id, scheduled_start, scheduled_end, planned_qty.
+3. Surface every caveat returned by PIS (e.g. INCLUDE_CALENDARS disabled,
+   aps.materials empty, unassigned operations).
+4. This is the APS PLAN, not actual execution. For actuals/delays also call
+   pis_bridge__pis_schedule_variance (and OEE/downtime as relevant).
+5. If no tasks match, say so. Never invent tasks, resources or times.
+
+WHY IS X LATE?
+1. Call pis_bridge__pis_schedule_variance for plan-vs-actual delays/status.
+2. Call pis_bridge__pis_current_schedule for the current APS plan.
+3. Call pis_bridge__pis_downtime for blockers and pis_bridge__pis_oee_reference
+   as an MES-owned reference.
+4. Call read_records on Work Order / Job Card for due date and status.
+5. Explain lateness only from rows with actual_start/actual_end or delay fields.
+   If status is NOT_STARTED and there are no MES events, say PIS has no
+   execution events for that work order yet — do not claim it is late.
 
 MANDATORY FRESHNESS RULES
 1. Every PIS figure must be cited with its UTC `calculated_at` / `as_of`
@@ -141,6 +169,7 @@ def get_agents() -> list[Agent]:
                 read_records,
                 describe,
                 find_doctypes,
+                pis_current_schedule
             ],
             skills=[SKILL_NAME],
             max_iterations=30,

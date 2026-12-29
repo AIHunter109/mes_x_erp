@@ -18,6 +18,20 @@ NOW = datetime(2026, 12, 21, 8, 0, tzinfo=timezone.utc)
 
 
 class TestLiveFreshness(unittest.TestCase):
+    def test_live_summary_preserves_source_as_of_when_present(self):
+        body = {
+            "calculated_at": "2026-12-21T08:00:00Z",
+            "as_of": "2026-12-21T07:45:00Z",
+            "is_frozen": False,
+        }
+        out = annotate_live_summary(
+            body, endpoint="/api/v1/schedule/current", now=NOW
+        )
+        self.assertEqual(out["calculated_at"], "2026-12-21T08:00:00Z")
+        self.assertEqual(out["as_of"], "2026-12-21T07:45:00Z")
+        self.assertEqual(out["freshness"]["age_seconds"], 900)
+        self.assertIn("as_of=2026-12-21T07:45:00Z", out["freshness"]["disclosure"])
+
     def test_live_summary_is_provisional_and_cites_calculated_at(self):
         body = {
             "generated_at": "2026-12-21T07:59:30+00:00",

@@ -61,11 +61,16 @@ def live_freshness(
     fallback_note: str | None = None,
 ) -> dict[str, Any]:
     calculated = parse_utc(body.get("calculated_at") or body.get("generated_at"))
-    as_of = calculated or now
+    source_as_of = parse_utc(body.get("as_of"))
+    as_of = source_as_of or calculated or now
+    shown = iso_z(calculated) or iso_z(as_of)
     disclosure = (
         f"PROVISIONAL live summary from {endpoint} (is_frozen=false): "
-        f"calculated_at={iso_z(as_of)}. Not a frozen or confirmed result."
+        f"calculated_at={shown}"
     )
+    if source_as_of is not None and source_as_of != calculated:
+        disclosure += f", as_of={iso_z(source_as_of)} (source snapshot time)"
+    disclosure += ". Not a frozen or confirmed result."
     if calculated is None:
         disclosure += " PIS did not stamp calculated_at; as_of is the retrieval time"
         disclosure += f" ({fallback_note})." if fallback_note else "."
