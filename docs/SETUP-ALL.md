@@ -56,6 +56,25 @@ It is safe to run again at any time; each step checks first and only does what i
 Everything it prints is also in `setup-all.log`. Options: `-SkipCopilot`, `-SkipSim`, `-WithLiveAppSmith`,
 `-RebuildSimImage`.
 
+### PIS on another PC (optional)
+
+When the PIS stack runs on a different machine, pass its address and token and step 2b
+wires the live ERPNext site to it (via `tools/pis_site_link.py` - the same cross-platform
+Python tool works on any OS, with `--help`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup-all.ps1 -PisUrl http://192.168.1.20:8001 -PisToken <PIS_API_TOKEN>
+```
+
+`<PIS_API_TOKEN>` is the `PIS_API_TOKEN` value from the PIS PC's root `.env`. The step
+installs `pis_bridge` on the site if missing, points the site at the PIS PC
+(`pis_api_base_url` / `pis_api_token`), clears the cache, restarts the bench, and probes
+the PIS health endpoint - the token is never printed. `-PisSite` changes the site name
+(default `frontend`); `-SkipPis` disables the step. The PIS PC's own side is
+`./install.sh --remote-erpnext-url http://<this-PC>:8000` (see the root README); to
+finish the webhook credential, re-run the linker with `--rotate-webhook-keys` and paste
+the printed pair into the PIS PC's root `.env`.
+
 ## 4. The same by hand
 
 **Live ERPNext (8000)**

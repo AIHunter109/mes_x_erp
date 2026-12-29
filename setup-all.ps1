@@ -14,7 +14,13 @@
 #   -RebuildSimImage   rebuild the simulator image even when it already has the web MES app.
 #   -SkipSim           no simulator.
 #   -SkipCopilot       do not start Lowdefy copilot.
-param([switch]$RebuildSimImage, [switch]$SkipSim, [switch]$SkipCopilot)
+#   -PisUrl URL        wire the live ERPNext site to a PIS stack on another PC, e.g.
+#                      -PisUrl http://192.168.1.20:8001 (needs -PisToken; see step 2b).
+#   -PisToken TOKEN    the PIS_API_TOKEN value from that PIS PC's root .env.
+#   -PisSite SITE      site name on the live ERPNext (default: frontend).
+#   -SkipPis           never touch the PIS link, even when -PisUrl is given.
+param([switch]$RebuildSimImage, [switch]$SkipSim, [switch]$SkipCopilot,
+      [string]$PisUrl, [string]$PisToken, [string]$PisSite = "frontend", [switch]$SkipPis)
 
 $ErrorActionPreference = "Continue"      # docker and python print progress on stderr; exit codes decide
 $repo = $PSScriptRoot
@@ -88,6 +94,29 @@ if ((Http "$liveUrl/api/method/ping") -eq "200") {
 } else {
     Warn ("the live ERPNext containers do not exist on this PC. Create them once (25-40 min) with:`n" +
           "      cd C:\Users\Admin\ERPNext-Demo\erpnext-v16-integrations-demo ; powershell -ExecutionPolicy Bypass -File .\up.ps1")
+}
+
+# ---------------------------------------------------------------------------------------------------- 2b. PIS link (optional; PIS runs on another PC)
+$pisUrl = ""
+if ($PisUrl -and -not $SkipPis) {
+    $pisUrl = $PisUrl.TrimEnd("/")
+    Title "2b. PIS link (remote PIS at $pisUrl)"
+    if (-not $PisToken) {
+        Warn "-PisUrl given without -PisToken; pass -PisToken <PIS_API_TOKEN from the PIS PC's root .env>. PIS link skipped"
+        $pisUrl = ""
+    } else {
+        # All wiring logic lives in tools/pis_site_link.py (cross-platform,
+        # idempotent, never prints the token): installs pis_bridge, runs
+        # install-app, set-config, clear-cache, restarts the bench, probes PIS.
+        try {
+            python (Join-Path $repo "tools\pis_site_link.py") --pis-url $pisUrl --pis-token $PisToken --site $PisSite
+            if ($LASTEXITCODE -eq 0) { Ok "PIS link configured: $pisUrl (site $PisSite)" }
+            else { Warn "pis_site_link.py exited $LASTEXITCODE; see its message above. Re-run once fixed (it is safe to re-run)" }
+        } catch {
+            Warn "python not found on PATH; PIS link skipped"
+            $pisUrl = ""
+        }
+    }
 }
 
 # ---------------------------------------------------------------------------------------------------- 3. Simulator
@@ -197,6 +226,9 @@ if (-not $SkipCopilot) {
     $rows += @{ n = "Lowdefy copilot";        u = $copilotUrl;                    c = $copilotUrl;                    w = @("200", "301", "302", "307", "308") }
     $rows += @{ n = "Copilot scanner";        u = "http://127.0.0.1:4010/scanner"; c = "http://127.0.0.1:4010/health"; w = @("200") }
 }
+if ($pisUrl) {
+    $rows += @{ n = "PIS (other PC)";         u = "$pisUrl/api/v1/health";        c = "$pisUrl/api/v1/health";        w = @("200") }
+}
 $allOk = $true
 foreach ($r in $rows) {
     $code = Http $r.c 30
@@ -222,6 +254,7 @@ if (-not $SkipSim) {
     Write-Host "    Web MES:              MES_ADMIN_EMAIL / MES_ADMIN_PASSWORD in $simEnv"
 }
 Write-Host "    Live ERPNext:         your ERPNext login"
+if ($pisUrl) { Write-Host "    PIS link:             pis_api_token on site $PisSite = PIS_API_TOKEN from the PIS PC's root .env (never printed)" }
 if (-not $SkipCopilot) { Write-Host "    Lowdefy copilot:      no sign-in; it reads the live ERPNext with the token in erpnext-copilot\.env" }
 if ($problems.Count) {
     Write-Host ""
